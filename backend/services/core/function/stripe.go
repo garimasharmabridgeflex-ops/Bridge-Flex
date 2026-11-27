@@ -43,6 +43,16 @@ const (
 // state of a deployment that invoices by bank transfer only.
 var errStripeNotConfigured = fmt.Errorf("stripe is not configured")
 
+// invoicePaymentMethod is the rail a newly raised invoice is expected to be
+// settled on. Nurseries pay by card through Stripe; the bank-transfer value is
+// only truthful on a deployment where Stripe is not configured at all.
+func invoicePaymentMethod() string {
+	if client, _ := stripeFromEnv(); client != nil {
+		return "card"
+	}
+	return "bank_transfer"
+}
+
 // errStripeEmptyInvoice means the invoice carried no billable lines, so it was
 // voided instead of finalised. Stripe settles a zero-total invoice immediately
 // and the webhook would mark the nursery's real invoice paid.
@@ -68,11 +78,21 @@ func invoiceEmailFor(ctx context.Context, db *firestore.Client, nurseryID, provi
 		if err != nil {
 			continue
 		}
-		if email, ok := snap.Data()["email"].(string); ok && strings.TrimSpace(email) != "" {
+		data := snap.Data()
+		if email, ok := data["email"].(string); ok && strings.TrimSpace(email) != "" {
+			return strings.TrimSpace(email)
+		}
+		// signInEmail is written at sign-up, so most nursery accounts have an
+		// address even when no billing-contact email was entered.
+		if email, ok := data["signInEmail"].(string); ok && strings.TrimSpace(email) != "" {
 			return strings.TrimSpace(email)
 		}
 	}
-	return ""
+	// Last resort: the Firebase Auth record. The platform's own invoice email
+	// already falls back here, which is why the nursery received the email but
+	// Stripe could not create a payable invoice and the app showed "card link
+	// being prepared" forever.
+	return authEmailForUID(ctx, nurseryID)
 }
 
 // patchStripeCustomerEmail gives an existing customer the email it was created
@@ -125,17 +145,52 @@ func stripeFromEnv() (*stripeClient, string) {
 // a 4xx status, so that message is surfaced verbatim — "No such customer" is
 // far more useful to an admin than "request failed".
 func (c *stripeClient) call(ctx context.Context, method, path string, form url.Values, out any) error {
+	return c.callKey(ctx, method, path, form, out, "")
+}
+
+// callKey is call with an idempotency key. Stripe stores the first result for
+// 24 hours, so a retried create (after a timeout, a 500 or a crash between
+// Stripe and Firestore) returns the original object instead of creating a
+// duplicate invoice, customer, price or promotion code. POSTs without a key
+// are never retried: a blind retry is exactly how duplicate charges are born.
+func (c *stripeClient) callKey(ctx context.Context, method, path string, form url.Values, out any, idempotencyKey string) error {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		retryable, err := c.callOnce(ctx, method, path, form, out, idempotencyKey)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !retryable || (method == http.MethodPost && idempotencyKey == "") {
+			return err
+		}
+		backoff := time.Duration(250*(1<<attempt)) * time.Millisecond
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(backoff):
+		}
+	}
+	return lastErr
+}
+
+func (c *stripeClient) callOnce(ctx context.Context, method, path string, form url.Values, out any, idempotencyKey string) (retryable bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, method, stripeAPIBase+path, strings.NewReader(form.Encode()))
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.secretKey)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Stripe-Version", stripeAPIVersion)
+	if idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", idempotencyKey)
+	}
 
 	res, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("stripe request: %w", err)
+		// Connection reset / timeout / DNS: the request may or may not have
+		// reached Stripe. Only a keyed POST is safe to try again.
+		return true, fmt.Errorf("stripe request: %w", err)
 	}
 	defer res.Body.Close()
 
@@ -148,17 +203,19 @@ func (c *stripeClient) call(ctx context.Context, method, path string, form url.V
 			} `json:"error"`
 		}
 		if json.Unmarshal(body, &errPayload) == nil && errPayload.Error.Message != "" {
-			return fmt.Errorf("stripe: %s", errPayload.Error.Message)
+			return res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500,
+				fmt.Errorf("stripe: %s", errPayload.Error.Message)
 		}
-		return fmt.Errorf("stripe: HTTP %d", res.StatusCode)
+		return res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500,
+			fmt.Errorf("stripe: HTTP %d", res.StatusCode)
 	}
 	if out == nil {
-		return nil
+		return false, nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return fmt.Errorf("stripe decode: %w", err)
+		return false, fmt.Errorf("stripe decode: %w", err)
 	}
-	return nil
+	return false, nil
 }
 
 type stripeInvoice struct {
@@ -207,7 +264,11 @@ func ensureStripeCustomer(ctx context.Context, db *firestore.Client, nurseryID, 
 	var customer struct {
 		ID string `json:"id"`
 	}
-	if err := client.call(ctx, http.MethodPost, "/customers", form, &customer); err != nil {
+	// Keyed on the nursery: if Stripe created the customer but the Firestore
+	// write failed, the retry adopts the same customer instead of leaving an
+	// orphan behind and creating another.
+	if err := client.callKey(ctx, http.MethodPost, "/customers", form, &customer,
+		"kflex-invoice-customer-"+nurseryID); err != nil {
 		return "", err
 	}
 	_, _ = subRef.Set(ctx, map[string]any{
@@ -269,13 +330,17 @@ func pushInvoiceToStripe(ctx context.Context, db *firestore.Client, inv *Invoice
 	form.Set("auto_advance", "false")
 
 	var created stripeInvoice
-	if err := client.call(ctx, http.MethodPost, "/invoices", form, &created); err != nil {
+	// Keyed on the local invoice: every retry of this mirror (sync worker,
+	// admin "Retry Stripe", a timeout after Stripe accepted the create) returns
+	// the same draft rather than littering the account with duplicate drafts.
+	if err := client.callKey(ctx, http.MethodPost, "/invoices", form, &created,
+		"kflex-invoice-"+inv.ID); err != nil {
 		return err
 	}
 
 	// One invoice item per local line, so the nursery's Stripe invoice reads the
 	// same as the PDF rather than one opaque total.
-	addLine := func(amountPence int64, description, timesheetID string) error {
+	addLine := func(index int, amountPence int64, description, timesheetID string) error {
 		lineForm := url.Values{}
 		lineForm.Set("customer", customerID)
 		lineForm.Set("currency", "gbp")
@@ -285,11 +350,12 @@ func pushInvoiceToStripe(ctx context.Context, db *firestore.Client, inv *Invoice
 		if timesheetID != "" {
 			lineForm.Set("metadata[timesheetId]", timesheetID)
 		}
-		return client.call(ctx, http.MethodPost, "/invoiceitems", lineForm, nil)
+		return client.callKey(ctx, http.MethodPost, "/invoiceitems", lineForm, nil,
+			fmt.Sprintf("kflex-invoice-%s-item-%d", inv.ID, index))
 	}
 
-	for _, line := range inv.LineItems {
-		if err := addLine(line.TotalPence, line.Description, line.TimesheetID); err != nil {
+	for i, line := range inv.LineItems {
+		if err := addLine(i, line.TotalPence, line.Description, line.TimesheetID); err != nil {
 			return err
 		}
 	}
@@ -297,12 +363,13 @@ func pushInvoiceToStripe(ctx context.Context, db *firestore.Client, inv *Invoice
 	// VAT (when the company VAT number is published) is added as its own line
 	// so the Stripe total matches the local total exactly.
 	if inv.VATPence > 0 {
-		if err := addLine(inv.VATPence, fmt.Sprintf("VAT at %.0f%%", inv.VATRate*100), ""); err != nil {
+		if err := addLine(len(inv.LineItems), inv.VATPence, fmt.Sprintf("VAT at %.0f%%", inv.VATRate*100), ""); err != nil {
 			return err
 		}
 	}
 
-	if err := client.call(ctx, http.MethodPost, "/invoices/"+created.ID+"/finalize", url.Values{}, &created); err != nil {
+	if err := client.callKey(ctx, http.MethodPost, "/invoices/"+created.ID+"/finalize", url.Values{}, &created,
+		"kflex-invoice-"+inv.ID+"-finalize"); err != nil {
 		return err
 	}
 

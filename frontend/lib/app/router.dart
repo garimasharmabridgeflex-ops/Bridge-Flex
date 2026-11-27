@@ -155,7 +155,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/branches', builder: (_, _) => const BranchesScreen()),
       GoRoute(path: '/earnings', builder: (_, _) => const PractitionerEarningsScreen()),
       GoRoute(path: '/billing/invoices', builder: (_, _) => const InvoicesScreen()),
-      GoRoute(path: '/billing/subscriptions', builder: (_, _) => const SubscriptionsScreen()),
+      GoRoute(
+        path: '/billing/subscriptions',
+        builder: (_, state) => SubscriptionsScreen(
+          startCardUpdate: state.uri.queryParameters['updateCard'] == '1',
+        ),
+      ),
       GoRoute(path: '/subscriptions', builder: (_, _) => const SubscriptionsScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(

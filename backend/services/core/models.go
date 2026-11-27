@@ -448,6 +448,13 @@ type Shift struct {
 	BranchAddress  string `firestore:"branchAddress,omitempty" json:"branchAddress,omitempty"`
 	BranchPostcode string `firestore:"branchPostcode,omitempty" json:"branchPostcode,omitempty"`
 
+	// Plan snapshot taken when the shift was posted (Phase 9). Recorded on the
+	// shift so tier changes never re-rank or re-price work already agreed.
+	PlanID              string `firestore:"planId,omitempty" json:"planId,omitempty"`
+	PriorityRank        int    `firestore:"priorityRank,omitempty" json:"priorityRank,omitempty"`
+	BookingFeePence     int64  `firestore:"bookingFeePence,omitempty" json:"bookingFeePence,omitempty"`
+	BookingFeeInvoiceID string `firestore:"bookingFeeInvoiceId,omitempty" json:"bookingFeeInvoiceId,omitempty"`
+
 	// Extended shift fields & financials (Phase 6).
 	Financials            *ShiftFinancials   `firestore:"financials,omitempty" json:"financials,omitempty"`
 	RequiredQualification QualificationLevel `firestore:"requiredQualification,omitempty" json:"requiredQualification,omitempty"`
@@ -716,17 +723,39 @@ type Payslip struct {
 
 // Plan defines a membership tier (Phase 9).
 type Plan struct {
-	ID               string    `firestore:"-" json:"id"`
-	Name             string    `firestore:"name" json:"name"`
-	Description      string    `firestore:"description" json:"description"`
-	PricePence       int64     `firestore:"pricePence" json:"pricePence"`             // ex-VAT
-	BillingInterval  string    `firestore:"billingInterval" json:"billingInterval"`   // "month", "per_booking", "none"
-	BookingAllowance int       `firestore:"bookingAllowance" json:"bookingAllowance"` // 0 = unlimited
-	TrialDays        int       `firestore:"trialDays" json:"trialDays"`
-	Active           bool      `firestore:"active" json:"active"`
-	Benefits         []string  `firestore:"benefits" json:"benefits"`
-	CreatedAt        time.Time `firestore:"createdAt" json:"createdAt"`
-	UpdatedAt        time.Time `firestore:"updatedAt" json:"updatedAt"`
+	ID               string   `firestore:"-" json:"id"`
+	Name             string   `firestore:"name" json:"name"`
+	Description      string   `firestore:"description" json:"description"`
+	PricePence       int64    `firestore:"pricePence" json:"pricePence"`             // ex-VAT
+	BillingInterval  string   `firestore:"billingInterval" json:"billingInterval"`   // "month", "per_booking", "none"
+	BookingAllowance int      `firestore:"bookingAllowance" json:"bookingAllowance"` // 0 = unlimited
+	TrialDays        int      `firestore:"trialDays" json:"trialDays"`
+	Active           bool     `firestore:"active" json:"active"`
+	Benefits         []string `firestore:"benefits" json:"benefits"`
+	// PriorityRank places this tier's shifts ahead of lower tiers in the
+	// practitioner feed ("priority notifications" / "fastest matching").
+	// 0 = standard queue, higher = shown first.
+	PriorityRank int `firestore:"priorityRank" json:"priorityRank"`
+	// MultiBranch lets one nursery account run more than one location. Off
+	// means the account is limited to a single branch.
+	MultiBranch bool `firestore:"multiBranch" json:"multiBranch"`
+	// StripeProductID / StripePriceID are written by UpsertPlan when the admin
+	// changes a purchasable plan's price. They are what makes the price shown
+	// in the console the price Stripe actually charges; without them checkout
+	// falls back to the price ids provisioned at deploy time.
+	StripeProductID string `firestore:"stripeProductId,omitempty" json:"stripeProductId,omitempty"`
+	StripePriceID   string `firestore:"stripePriceId,omitempty" json:"stripePriceId,omitempty"`
+	// StripeMode is "test" or "live" for the ids above. Stripe objects are
+	// environment-specific, so checkout ignores ids minted against the other
+	// mode instead of failing with "No such price" after a key switch.
+	StripeMode     string     `firestore:"stripeMode,omitempty" json:"stripeMode,omitempty"`
+	StripeSyncedAt *time.Time `firestore:"stripeSyncedAt,omitempty" json:"stripeSyncedAt,omitempty"`
+	// StripeSyncError reports the last failed attempt to mirror this plan's
+	// price into Stripe. An empty value with a StripePriceID means the price on
+	// the plan is the price Stripe bills.
+	StripeSyncError string    `firestore:"stripeSyncError,omitempty" json:"stripeSyncError,omitempty"`
+	CreatedAt       time.Time `firestore:"createdAt" json:"createdAt"`
+	UpdatedAt       time.Time `firestore:"updatedAt" json:"updatedAt"`
 }
 
 // SubscriptionStatus tracks the lifecycle of a nursery membership (Phase 9).

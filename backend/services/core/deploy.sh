@@ -87,7 +87,9 @@ deploy_http UpdateProfile
 deploy_http GetProfile
 deploy_http GetPublicProfile
 deploy_http DeleteAccount
-deploy_http CreateShift
+# CreateShift raises the pay-as-you-go booking-fee invoice, which is mirrored
+# to Stripe, so it needs the Stripe secret too.
+deploy_http_stripe CreateShift
 deploy_http UpdateShift
 deploy_http ListOpenShifts
 deploy_http ListMyShifts
@@ -170,7 +172,8 @@ deploy_http LinkPayslip
 # Subscriptions, Invoicing and Ledger without Stripe (Phase 9)
 deploy_http GetPlans
 deploy_http GetAdminPlans
-deploy_http UpsertPlan
+deploy_http_stripe UpsertPlan
+deploy_http_stripe SyncPlanPrices
 
 deploy_http GetNurserySubscription
 deploy_http AssignNurseryPlan
@@ -217,9 +220,10 @@ deploy_http_stripe SchedulerStripeSync
 # Invoices, discount codes and admin broadcast (owner brief §2 "downloadable
 # invoices", §10 "create discount codes" / "send notifications")
 deploy_http GetInvoiceDocument
-deploy_http CreateDiscountCode
+deploy_http_stripe CreateDiscountCode
+deploy_http_stripe SyncDiscountCodes
 deploy_http ListDiscountCodes
-deploy_http SetDiscountCodeActive
+deploy_http_stripe SetDiscountCodeActive
 deploy_http SendAdminNotification
 
 # Operations console: plan mix, the mailer account, invoicing automation and

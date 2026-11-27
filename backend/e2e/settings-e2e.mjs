@@ -402,6 +402,10 @@ async function main() {
 
     // 10 ─ Broadcast notification ------------------------------------------
     await step('admin notification sends', async () => {
+      // The composer lives on the Comms tab; the previous step left us on
+      // Settings, so switch tabs explicitly instead of assuming it is visible.
+      await page.evaluate(() => switchTab('comms'));
+      await page.waitForSelector('#notify-title', { visible: true });
       await page.type('#notify-title', 'E2E test notice');
       await page.type('#notify-body', 'Written by the browser end-to-end run.');
       await clickButton('Send notification');

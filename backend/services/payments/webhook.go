@@ -13,6 +13,8 @@ import (
 
 	"cloud.google.com/go/firestore"
 	"github.com/GoogleCloudPlatform/functions-framework-go/functions"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"kvision.internal/shared/httpjson"
 )
@@ -60,11 +62,19 @@ func stripeWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Stripe retries on any non-2xx and may deliver the same event more than
-	// once even after a 200. Every handler below is an idempotent merge, and
-	// this marker short-circuits the whole event on a repeat delivery.
+	// once — sometimes concurrently. Claiming the event in a transaction makes
+	// exactly one delivery handle it: a second live delivery is acknowledged as
+	// a duplicate, while a retry after a failed handler (whose claim was
+	// released) processes normally.
 	eventRef := db.Collection("stripeEvents").Doc(evt.ID)
 	if evt.ID != "" {
-		if _, err := eventRef.Get(ctx); err == nil {
+		claimed, err := claimStripeEvent(ctx, db, eventRef)
+		if err != nil {
+			slog.Error("stripe webhook claim failed", "event", evt.ID, "err", err)
+			httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", "could not record webhook event")
+			return
+		}
+		if !claimed {
 			httpjson.WriteJSON(w, http.StatusOK, map[string]any{"received": true, "duplicate": true})
 			return
 		}
@@ -72,8 +82,11 @@ func stripeWebhook(w http.ResponseWriter, r *http.Request) {
 
 	handlerErr := dispatchStripeEvent(ctx, db, evt)
 	if handlerErr != nil {
-		// Non-2xx so Stripe retries; no marker is written, so the retry is
-		// processed rather than swallowed as a duplicate.
+		// Non-2xx so Stripe retries. Release the claim so that retry is not
+		// mistaken for a duplicate and silently dropped.
+		if evt.ID != "" {
+			_, _ = eventRef.Delete(ctx)
+		}
 		slog.Error("stripe webhook handler failed", "type", evt.Type, "event", evt.ID, "err", handlerErr)
 		httpjson.WriteError(w, http.StatusInternalServerError, "WEBHOOK_HANDLING_FAILED", handlerErr.Error())
 		return
@@ -83,11 +96,46 @@ func stripeWebhook(w http.ResponseWriter, r *http.Request) {
 		_, _ = eventRef.Set(ctx, map[string]any{
 			"id":         evt.ID,
 			"type":       evt.Type,
+			"status":     "done",
 			"receivedAt": time.Now().UTC(),
-		})
+		}, firestore.MergeAll)
 	}
 
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"received": true})
+}
+
+// claimStripeEvent atomically takes ownership of an event id. A claim older
+// than ten minutes is treated as abandoned (the handler crashed mid-flight)
+// and may be taken over, so a genuinely failed delivery is never wedged
+// forever. Returns false when another live delivery already owns it.
+func claimStripeEvent(ctx context.Context, db *firestore.Client, ref *firestore.DocumentRef) (bool, error) {
+	claimed := false
+	return claimed, db.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
+		snap, err := tx.Get(ref)
+		if status.Code(err) == codes.NotFound {
+			claimed = true
+			return tx.Create(ref, map[string]any{
+				"status":     "processing",
+				"receivedAt": time.Now().UTC(),
+			})
+		}
+		if err != nil {
+			return err
+		}
+		data := snap.Data()
+		if state, _ := data["status"].(string); state == "done" {
+			return nil
+		}
+		receivedAt, _ := data["receivedAt"].(time.Time)
+		if time.Since(receivedAt) < 10*time.Minute {
+			return nil
+		}
+		claimed = true
+		return tx.Set(ref, map[string]any{
+			"status":     "processing",
+			"receivedAt": time.Now().UTC(),
+		}, firestore.MergeAll)
+	})
 }
 
 func dispatchStripeEvent(ctx context.Context, db *firestore.Client, evt stripeEvent) error {
@@ -210,12 +258,17 @@ func handleInvoicePaid(ctx context.Context, db *firestore.Client, inv stripeInvo
 			return err
 		}
 		for _, doc := range docs {
+			// Record what Stripe actually settled alongside the status change.
+			// Keeping the amount is what lets an admin spot a partial payment or
+			// a promo-adjusted total without opening the Stripe dashboard.
 			if _, err := doc.Ref.Set(ctx, map[string]any{
-				"status":              "paid",
-				"paidAt":              now,
-				"paymentReference":    inv.Number,
-				"paymentMethod":       "stripe",
-				"stripeInvoiceStatus": inv.Status,
+				"status":                "paid",
+				"paidAt":                now,
+				"paymentReference":      inv.Number,
+				"paymentMethod":         "stripe",
+				"stripeInvoiceStatus":   inv.Status,
+				"stripeAmountPaidPence": inv.AmountPaid,
+				"stripeTotalPence":      inv.Total,
 			}, firestore.MergeAll); err != nil {
 				return err
 			}
@@ -237,24 +290,28 @@ func handleInvoicePaid(ctx context.Context, db *firestore.Client, inv stripeInvo
 		return nil
 	}
 
-	updates := map[string]any{
-		"status":           "active",
-		"paymentMethod":    "stripe",
-		"lastPaymentAt":    now,
-		"lastPaymentPence": inv.AmountPaid,
-		"updatedAt":        now,
-	}
-	if end := inv.periodEnd(); !end.IsZero() {
-		updates["currentPeriodEnd"] = end
-	}
+	// Only a subscription invoice may change membership state. A paid staffing
+	// invoice settles the invoice above; writing `status: active` onto
+	// subscriptions/{nursery} for it would invent a membership (and a billing
+	// period) for an account that never bought a plan.
 	if subID != "" {
-		updates["stripeSubscriptionId"] = subID
-	}
-	if inv.Customer != "" {
-		updates["stripeCustomerId"] = inv.Customer
-	}
-	if _, err := db.Collection("subscriptions").Doc(nurseryID).Set(ctx, updates, firestore.MergeAll); err != nil {
-		return err
+		updates := map[string]any{
+			"status":               "active",
+			"paymentMethod":        "stripe",
+			"lastPaymentAt":        now,
+			"lastPaymentPence":     inv.AmountPaid,
+			"stripeSubscriptionId": subID,
+			"updatedAt":            now,
+		}
+		if end := inv.periodEnd(); !end.IsZero() {
+			updates["currentPeriodEnd"] = end
+		}
+		if inv.Customer != "" {
+			updates["stripeCustomerId"] = inv.Customer
+		}
+		if _, err := db.Collection("subscriptions").Doc(nurseryID).Set(ctx, updates, firestore.MergeAll); err != nil {
+			return err
+		}
 	}
 
 	// A staffing invoice (no subscription behind it) is settled above; there is

@@ -124,7 +124,7 @@ func createShift(w http.ResponseWriter, r *http.Request) {
 				now := time.Now().UTC()
 				if sub.Status == SubTrialing && sub.TrialEndDate != nil && now.After(*sub.TrialEndDate) {
 					if trialGate == GateEnforce {
-						httpjson.WriteError(w, http.StatusForbidden, "TRIAL_EXPIRED", "Your 14-day free trial has expired. Please select a plan or use Pay As You Go to post shifts.")
+						httpjson.WriteError(w, http.StatusForbidden, "TRIAL_EXPIRED", "Your free trial has expired. Please select a plan or use Pay As You Go to post shifts.")
 						return
 					}
 					log.Printf("trialExpired gate: trial expired for nursery %s", uid)
@@ -137,6 +137,18 @@ func createShift(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+
+	// Plan limits (Phase 9). The booking allowance is the one tier limit that
+	// actually stops work being posted; priority rank is snapshotted instead of
+	// read at booking time so a later upgrade or downgrade never re-ranks
+	// shifts that were already agreed with a nursery.
+	plan, used, limited := bookingAllowance(ctx, db, uid)
+	if limited {
+		httpjson.WriteError(w, http.StatusForbidden, "PLAN_BOOKING_LIMIT",
+			fmt.Sprintf("Your %s plan allows %d bookings per billing period and you have used %d. Upgrade your plan to post more shifts.",
+				plan.Name, plan.BookingAllowance, used))
+		return
 	}
 
 	capacity := req.Capacity
@@ -213,11 +225,42 @@ func createShift(w http.ResponseWriter, r *http.Request) {
 		SafeguardingNotes:     req.SafeguardingNotes,
 		HealthAndSafetyNotes:  req.HealthAndSafetyNotes,
 	}
+
+	// Tier snapshot: priority placement and the pay-as-you-go booking fee are
+	// fixed at the moment the shift is posted.
+	if plan != nil {
+		shift.PlanID = plan.ID
+		shift.PriorityRank = plan.PriorityRank
+		if plan.BillingInterval == "per_booking" {
+			shift.BookingFeePence = plan.PricePence
+		}
+	}
+
 	ref, _, err := db.Collection("shifts").Add(ctx, shift)
 	if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
+
+	// A pay-as-you-go nursery is invoiced the booking fee for each booking it
+	// posts, separately from the hours. The shift still stands if billing
+	// fails: losing a booking is worse than raising the fee late, and the fee
+	// stays on the shift record for the admin to re-raise.
+	if shift.BookingFeePence > 0 {
+		nurseryName := "Nursery " + uid[:min(6, len(uid))]
+		if pSnap, pErr := db.Collection("profiles").Doc(uid).Get(ctx); pErr == nil {
+			if n, _ := pSnap.Data()["displayName"].(string); n != "" {
+				nurseryName = n
+			}
+		}
+		inv, invErr := createBookingFeeInvoice(ctx, db, uid, nurseryName, ref.ID, shift.Title, shift.BookingFeePence)
+		if invErr != nil {
+			log.Printf("booking fee invoice failed for shift %s: %v", ref.ID, invErr)
+		} else {
+			_, _ = ref.Update(ctx, []firestore.Update{{Path: "bookingFeeInvoiceId", Value: inv.ID}})
+		}
+	}
+
 	httpjson.WriteJSON(w, http.StatusCreated, map[string]string{"shiftId": ref.ID})
 }
 
@@ -411,6 +454,16 @@ func listOpenShifts(w http.ResponseWriter, r *http.Request) {
 			"nurseryArea": s.NurseryArea,
 		})
 	}
+
+	// Plan priority ("priority notifications", "fastest matching"): shifts
+	// posted on a higher tier surface above lower-tier shifts, newest first
+	// within each tier. Stable so the existing createdAt ordering survives.
+	slices.SortStableFunc(shifts, func(a, b map[string]any) int {
+		an, _ := a["shift"].(Shift)
+		bn, _ := b["shift"].(Shift)
+		return bn.PriorityRank - an.PriorityRank
+	})
+
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"shifts": shifts})
 }
 

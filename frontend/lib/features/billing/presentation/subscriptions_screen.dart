@@ -14,7 +14,11 @@ import '../domain/billing_models.dart';
 import 'nursery_subscription_card.dart';
 
 class SubscriptionsScreen extends ConsumerStatefulWidget {
-  const SubscriptionsScreen({super.key});
+  const SubscriptionsScreen({super.key, this.startCardUpdate = false});
+
+  /// Set when the nursery arrives from a "Fix card" / "Update card" button, so
+  /// the billing action opens straight away instead of making them hunt for it.
+  final bool startCardUpdate;
 
   @override
   ConsumerState<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
@@ -29,6 +33,12 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.startCardUpdate) {
+      // Wait for the first frame: the sheet needs a Navigator context, and the
+      // subscription has to be loaded before we know whether this account has
+      // a card on file at all.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openPortal());
+    }
   }
 
   @override
@@ -87,6 +97,85 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
     }
   }
 
+  /// No Stripe customer means no card has been saved yet. Say that plainly and
+  /// offer to add one, instead of showing a Stripe error the nursery cannot
+  /// act on.
+  void _showNoCardOnFile() {
+    final planId = ref.read(nurserySubscriptionProvider).valueOrNull?.subscription.planId ?? '';
+    final canAddCard = planId.isNotEmpty && planId != 'payg' && planId != 'trial';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.credit_card_off_rounded, color: Color(0xFF1B2A4A)),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'No card on file',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Color(0xFF1B2A4A)),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => Navigator.of(ctx).pop(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              canAddCard
+                  ? 'There is no card saved for this account yet. Add one now to keep your membership '
+                      'active and pay staffing invoices in a single tap — card details are entered on Stripe, '
+                      'never in this app.'
+                  : 'Pay As You Go accounts have no saved card. Each staffing and booking-fee invoice '
+                      'is paid by card when it arrives — card details are entered on Stripe, never in this app.',
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+            ),
+            const SizedBox(height: 18),
+            if (canAddCard)
+              ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _startCheckout(planId);
+                },
+                icon: const Icon(Icons.credit_card_rounded, size: 18),
+                label: const Text('Set up card payment'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1B2A4A),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            if (canAddCard) const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF1B2A4A),
+                side: const BorderSide(color: Color(0xFFCBD5E1)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _openPortal() async {
     if (_busyPortal) return;
     setState(() => _busyPortal = true);
@@ -94,13 +183,30 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
       final url = await ref.read(billingRepositoryProvider).createBillingPortalSession();
       if (!mounted) return;
       final uri = Uri.parse(url);
+      // In-app browser keeps the nursery in the app; Safari/Chrome is the
+      // fallback when the in-app view is unavailable.
       var opened = await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
       if (!opened) {
         opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
-      if (!opened) _showMessage('Could not open the billing portal.');
+      if (!opened) {
+        _showMessage('Could not open the secure billing page. Please try again.');
+        return;
+      }
+      // Stripe's portal is where the card is actually replaced. Refresh as soon
+      // as the nursery returns, so the "Payment failed" banner clears.
+      ref.invalidate(nurserySubscriptionProvider);
     } on ApiException catch (e) {
-      _showMessage(e.message);
+      switch (e.code) {
+        case 'NO_CUSTOMER':
+          _showNoCardOnFile();
+        case 'PAYMENTS_NOT_CONFIGURED':
+          _showMessage('Card payments are being switched on — please try again shortly.');
+        case 'WRONG_ROLE':
+          _showMessage('Only the nursery account owner can manage billing.');
+        default:
+          _showMessage(e.message);
+      }
     } catch (_) {
       _showMessage('Could not open the billing portal. Please try again.');
     } finally {
@@ -114,9 +220,10 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
   Widget _manageBillingButton() {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: SizedBox(
-        width: double.infinity,
-        child: OutlinedButton.icon(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OutlinedButton.icon(
           onPressed: _busyPortal ? null : _openPortal,
           icon: _busyPortal
               ? const SizedBox(
@@ -135,7 +242,14 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             padding: const EdgeInsets.symmetric(vertical: 12),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
-        ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Opens Stripe\u2019s secure page to update the card, download receipts or cancel. No card details are stored in the app.',
+            style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }
@@ -181,13 +295,16 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             if (isNursery) ...[
               subAsync?.when(skipLoadingOnRefresh: true,
                     loading: () => const _StatusCardSkeleton(),
-                    error: (e, _) => _StatusCard(
+                    // Never claim a status we could not read: the previous
+                    // card asserted "Trial Active" on every failed request,
+                    // even for a paid or expired account.
+                    error: (e, _) => const _StatusCard(
                       title: 'Nursery Subscription',
-                      subtitle: 'Active 14-day free trial on approved registration',
-                      badge: 'Trial Active',
-                      badgeColor: const Color(0xFF2563EB),
-                      icon: Icons.timer_outlined,
-                      details: 'Explore available practitioners and post shifts with zero upfront commitment.',
+                      subtitle: 'Current status unavailable',
+                      badge: 'Not loaded',
+                      badgeColor: Color(0xFF94A3B8),
+                      icon: Icons.cloud_off_rounded,
+                      details: 'We could not load your membership details. Check your connection and try again — your plan has not changed.',
                     ),
                     data: (data) {
                       final sub = data.subscription;
@@ -196,18 +313,18 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
 
                       if (sub.isTrialing) {
                         if (!isApproved) {
-                          return const _StatusCard(
-                            title: '14-Day Free Trial (Pending Approval)',
+                          return _StatusCard(
+                            title: '${trial.trialDays}-Day Free Trial (Pending Approval)',
                             subtitle: 'Activates upon admin verification',
                             badge: 'Pending Verification',
-                            badgeColor: Color(0xFFF59E0B),
+                            badgeColor: const Color(0xFFF59E0B),
                             icon: Icons.hourglass_top_rounded,
                             details:
-                                'Your 14-day free trial will activate automatically once your nursery account and Ofsted details are verified. All 14 trial days will be preserved.',
+                                'Your ${trial.trialDays}-day free trial will activate automatically once your nursery account and Ofsted details are verified. All ${trial.trialDays} trial days will be preserved.',
                           );
                         }
                         return _StatusCard(
-                          title: '14-Day Free Trial',
+                          title: '${trial.trialDays}-Day Free Trial',
                           subtitle: trial.isExpired ? 'Trial has ended' : '${trial.daysRemaining} days remaining',
                           badge: trial.isExpired ? 'Expired' : '${trial.daysRemaining} Days Left',
                           badgeColor: trial.isExpired ? const Color(0xFFEF4444) : const Color(0xFF2563EB),
@@ -309,19 +426,13 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                     child: CircularProgressIndicator(strokeWidth: 2.5, color: Color(0xFF1B2A4A)),
                   ),
                 ),
-                error: (_, _) => _FallbackPlansList(
-                  isNursery: isNursery,
-                  currentPlanId: currentPlanId,
-                  busyPlanId: _busyPlanId,
-                  onSelect: _startCheckout,
+                error: (_, _) => _PlansUnavailable(
+                  onRetry: () => ref.invalidate(availablePlansProvider),
                 ),
                 data: (plans) {
                   if (plans.isEmpty) {
-                    return _FallbackPlansList(
-                      isNursery: isNursery,
-                      currentPlanId: currentPlanId,
-                      busyPlanId: _busyPlanId,
-                      onSelect: _startCheckout,
+                    return _PlansUnavailable(
+                      onRetry: () => ref.invalidate(availablePlansProvider),
                     );
                   }
                   return Column(
@@ -639,7 +750,9 @@ class _PlanCard extends StatelessWidget {
               Text(
                 plan.billingInterval == 'month'
                     ? '/ month (ex-VAT)'
-                    : (plan.billingInterval == 'per_booking' ? '/ booking (ex-VAT)' : ' (14 days)'),
+                    : (plan.billingInterval == 'per_booking'
+                        ? '/ booking (ex-VAT)'
+                        : (plan.trialDays > 0 ? ' (${plan.trialDays}-day trial)' : '')),
                 style: const TextStyle(fontSize: 12, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
               ),
             ],
@@ -713,96 +826,57 @@ class _PlanCard extends StatelessWidget {
   }
 }
 
-class _FallbackPlansList extends StatelessWidget {
-  const _FallbackPlansList({
-    required this.isNursery,
-    required this.currentPlanId,
-    required this.busyPlanId,
-    required this.onSelect,
-  });
+class _PlansUnavailable extends StatelessWidget {
+  const _PlansUnavailable({required this.onRetry});
 
-  final bool isNursery;
-  final String currentPlanId;
-  final String? busyPlanId;
-  final void Function(String planId) onSelect;
+  final VoidCallback onRetry;
 
+  /// Shown when live pricing cannot be loaded. Deliberately does not fall back
+  /// to a bundled price list: quoting a price the administrator may have changed
+  /// is worse than saying the prices are unavailable, and a nursery could not
+  /// act on a checkout link for a plan that no longer exists.
   @override
   Widget build(BuildContext context) {
-    final defaultSeedPlans = [
-      const Plan(
-        id: 'standard',
-        name: 'Standard Subscription',
-        description: 'Designed for nurseries that regularly require temporary early years cover',
-        pricePence: 19900,
-        billingInterval: 'month',
-        bookingAllowance: 0,
-        trialDays: 0,
-        active: true,
-        benefits: [
-          'Unlimited staff bookings per month',
-          'Access to fully vetted Early Years Practitioners',
-          'Automated timesheets & invoice generation',
-          'Standard weekday staffing support',
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: const [
+              Icon(Icons.receipt_long_outlined, size: 18, color: Color(0xFF1B2A4A)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Live prices unavailable',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Color(0xFF0F172A)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'We only show the prices currently set for your account, so we will not list a plan we cannot confirm. Check your connection and try again.',
+            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Retry'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF1B2A4A),
+              side: const BorderSide(color: Color(0xFFCBD5E1)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
         ],
       ),
-      const Plan(
-        id: 'premium',
-        name: 'Premium Subscription',
-        description: 'Designed for high-capacity nurseries and multi-branch early years groups',
-        pricePence: 29900,
-        billingInterval: 'month',
-        bookingAllowance: 0,
-        trialDays: 0,
-        active: true,
-        benefits: [
-          'Everything in Standard plus Priority Cover dispatch',
-          'Dedicated Account Manager & Emergency WhatsApp cover',
-          'Multi-branch / location administration included',
-          'Fastest practitioner matching algorithms',
-        ],
-      ),
-      const Plan(
-        id: 'payg',
-        name: 'Pay As You Go',
-        description: 'Zero recurring monthly commitment; pay per booking',
-        pricePence: 999,
-        billingInterval: 'per_booking',
-        bookingAllowance: 0,
-        trialDays: 0,
-        active: true,
-        benefits: [
-          'No monthly subscription fee',
-          '£9.99 flat booking fee per confirmed shift',
-          'Standard timesheet and invoicing included',
-        ],
-      ),
-      const Plan(
-        id: 'trial',
-        name: '14-Day Free Trial',
-        description: 'Free onboarding trial upon verified nursery registration',
-        pricePence: 0,
-        billingInterval: 'none',
-        bookingAllowance: 0,
-        trialDays: 14,
-        active: true,
-        benefits: [
-          'Full platform access for 14 calendar days',
-          'Post shifts and browse practitioners with zero subscription fee',
-          'Staffing hours worked settled separately at standard rate',
-        ],
-      ),
-    ];
-
-    return Column(
-      children: defaultSeedPlans
-          .map((p) => _PlanCard(
-                plan: p,
-                isNursery: isNursery,
-                isCurrent: p.id == currentPlanId,
-                busy: busyPlanId == p.id,
-                onSelect: () => onSelect(p.id),
-              ))
-          .toList(),
     );
   }
 }

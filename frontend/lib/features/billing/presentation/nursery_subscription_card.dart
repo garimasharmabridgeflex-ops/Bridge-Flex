@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/live/live_refresh.dart';
 import '../domain/billing_models.dart';
 
 final nurserySubscriptionProvider = FutureProvider.autoDispose<({NurserySubscription subscription, TrialCountdown trial})>((ref) {
@@ -14,6 +15,11 @@ final nurserySubscriptionProvider = FutureProvider.autoDispose<({NurserySubscrip
   // without being pulled back into a loading state every 15 seconds.
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid != null) refetchOnDocumentChange(ref, 'subscriptions/$uid');
+  // Also refetch when the app comes back to the foreground: updating a card or
+  // paying an invoice happens in an external browser, which changes nothing in
+  // Firestore until Stripe's webhook lands. Without this the banner could sit
+  // on "Payment failed" after the card had already been fixed.
+  ref.watch(liveTickProvider);
   return ref.watch(billingRepositoryProvider).getNurserySubscription();
 });
 
@@ -104,8 +110,8 @@ class NurserySubscriptionCard extends ConsumerWidget {
                     Expanded(
                       child: Text(
                         !isApproved
-                            ? '14-Day Free Trial'
-                            : (isExpired ? 'Free Trial Expired' : '14-Day Free Trial'),
+                            ? '${trial.trialDays}-Day Free Trial'
+                            : (isExpired ? 'Free Trial Expired' : '${trial.trialDays}-Day Free Trial'),
                         style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: color),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -131,7 +137,7 @@ class NurserySubscriptionCard extends ConsumerWidget {
                 const SizedBox(height: 6),
                 Text(
                   !isApproved
-                      ? 'Your trial activates once your nursery account is verified. All 14 days are preserved.'
+                      ? 'Your trial activates once your nursery account is verified. All ${trial.trialDays} days are preserved.'
                       : (isExpired
                           ? 'Your trial has ended. Choose a plan or Pay As You Go to keep posting shifts.'
                           : 'Full access to practitioners and shift posting. Staffing hours are billed separately.'),
@@ -220,8 +226,11 @@ class NurserySubscriptionCard extends ConsumerWidget {
               ),
               const SizedBox(width: 8),
               OutlinedButton(
+                // 'Fix card' lands on the billing screen with the card flow
+                // already open, rather than dropping the nursery on a plan
+                // comparison and leaving them to find the button.
                 onPressed: () => context.push(
-                  pastDue ? '/billing/subscriptions' : '/billing/invoices',
+                  pastDue ? '/billing/subscriptions?updateCard=1' : '/billing/invoices',
                 ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 34),

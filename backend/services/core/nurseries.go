@@ -3,6 +3,7 @@ package function
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -64,10 +65,26 @@ func createBranch(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	branchesRef := db.Collection("nurseries").Doc(uid).Collection("branches")
 
+	existing, err := branchesRef.Documents(ctx).GetAll()
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+
 	// Check if this is the first branch; if so, make it primary automatically.
-	snaps, err := branchesRef.Limit(1).Documents(ctx).GetAll()
-	if err == nil && len(snaps) == 0 {
+	if len(existing) == 0 {
 		req.IsPrimary = true
+	}
+
+	// Multi-branch support is a paid-tier benefit; a nursery on a plan without
+	// it stays on a single location. No plan on file means no limit, so
+	// grandfathering is automatic.
+	if len(existing) > 0 {
+		if _, plan := nurseryPlan(ctx, db, uid); plan != nil && !plan.MultiBranch {
+			httpjson.WriteError(w, http.StatusForbidden, "PLAN_UPGRADE_REQUIRED",
+				fmt.Sprintf("Your %s plan covers a single nursery location. Upgrade to a plan with multi-branch support to add another branch.", plan.Name))
+			return
+		}
 	}
 
 	branch := Branch{
@@ -359,14 +376,14 @@ func ensureDefaultBranch(ctx context.Context, db *firestore.Client, nurseryID st
 	// Mirror the struct into a map — only the fields this literal sets, so a
 	// re-seed never blanks contactPerson with a zero value.
 	fields := map[string]any{
-		"nurseryId":       b.NurseryID,
-		"name":            b.Name,
-		"address":         b.Address,
-		"postcode":        b.Postcode,
-		"city":            b.City,
-		"isPrimary":       b.IsPrimary,
-		"createdAt":       b.CreatedAt,
-		"updatedAt":       b.UpdatedAt,
+		"nurseryId": b.NurseryID,
+		"name":      b.Name,
+		"address":   b.Address,
+		"postcode":  b.Postcode,
+		"city":      b.City,
+		"isPrimary": b.IsPrimary,
+		"createdAt": b.CreatedAt,
+		"updatedAt": b.UpdatedAt,
 	}
 	if b.Phone != "" {
 		fields["phone"] = b.Phone

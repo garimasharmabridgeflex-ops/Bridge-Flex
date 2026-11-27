@@ -3184,12 +3184,15 @@ async function renderSettings(silent = false) {
 
     <div class="panel">
       <div class="panel-head">
-        <div><h3>Plans</h3><p>Price is ex-VAT, in pounds. Membership changes are applied by an admin.</p></div>
-        <button class="btn btn-outline btn-sm" onclick="openPlanEditor()">New plan</button>
+        <div><h3>Plans</h3><p>Price is ex-VAT, in pounds. Saving a price syncs Stripe automatically, so checkout charges exactly this amount. The button is only a retry.</p></div>
+        <div class="inline-actions">
+          <button class="btn btn-outline btn-sm" onclick="syncPlanPrices(this)" title="Saving a plan already syncs it. Use this only if a plan shows 'not synced'.">Retry Stripe sync</button>
+          <button class="btn btn-outline btn-sm" onclick="openPlanEditor()">New plan</button>
+        </div>
       </div>
       <div class="panel-body tight table-scroll">
         <table>
-          <thead><tr><th>Name</th><th>Price</th><th>Interval</th><th>Trial days</th><th>Active</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Price</th><th>Interval</th><th>Trial days</th><th>Stripe</th><th>Active</th><th></th></tr></thead>
           <tbody>
             ${state.plans.length ? state.plans.map(p => `
               <tr>
@@ -3197,9 +3200,12 @@ async function renderSettings(silent = false) {
                 <td>${money(p.pricePence)}</td>
                 <td>${esc(p.billingInterval)}</td>
                 <td>${p.trialDays || 0}</td>
+                <td>${p.stripeSyncError
+                  ? `<span class="badge badge-red" title="${esc(p.stripeSyncError)}">not synced</span>`
+                  : (p.stripePriceId ? '<span class="badge badge-green" title="Checkout charges this price">synced</span>' : '<span class="badge badge-grey">—</span>')}</td>
                 <td>${p.active ? '<span class="badge badge-green">active</span>' : '<span class="badge badge-grey">inactive</span>'}</td>
                 <td style="text-align:right;"><button class="btn btn-outline btn-sm" onclick="openPlanEditor('${esc(p.id)}')">Edit</button></td>
-              </tr>`).join('') : '<tr><td colspan="6" class="empty">No plans configured.</td></tr>'}
+              </tr>`).join('') : '<tr><td colspan="7" class="empty">No plans configured.</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -3391,13 +3397,16 @@ async function renderSettings(silent = false) {
 
     <div class="panel">
       <div class="panel-head">
-        <div><h3>Discount codes</h3><p>Promotional codes. Validated when a discount is recorded against an account — no money moves until payments are integrated.</p></div>
-        <button class="btn btn-emerald btn-sm" onclick="openDiscountCodeModal()">New code</button>
+        <div><h3>Discount codes</h3><p>Codes are mirrored to Stripe automatically when created, activated or listed here. The button is only a retry.</p></div>
+        <div class="inline-actions">
+          <button class="btn btn-outline btn-sm" onclick="syncDiscountCodes(this)" title="Creating, activating or listing codes already syncs them. Use this only if a code shows 'not synced'.">Retry Stripe sync</button>
+          <button class="btn btn-emerald btn-sm" onclick="openDiscountCodeModal()">New code</button>
+        </div>
       </div>
       <div class="panel-body tight table-scroll">
         <table>
-          <thead><tr><th>Code</th><th>Discount</th><th>Used</th><th>Expires</th><th>Status</th><th></th></tr></thead>
-          <tbody id="discount-codes-body"><tr><td colspan="6" class="empty"><span class="spinner"></span></td></tr></tbody>
+          <thead><tr><th>Code</th><th>Discount</th><th>Used</th><th>Expires</th><th>Stripe</th><th>Status</th><th></th></tr></thead>
+          <tbody id="discount-codes-body"><tr><td colspan="7" class="empty"><span class="spinner"></span></td></tr></tbody>
         </table>
       </div>
     </div>
@@ -3753,20 +3762,24 @@ async function loadDiscountCodes() {
       const discount = c.percentOff ? `${c.percentOff}% off` : money(c.amountOffPence) + ' off';
       const used = c.maxRedemptions ? `${c.redeemedCount || 0}/${c.maxRedemptions}` : `${c.redeemedCount || 0}`;
       const expires = c.expiresAt ? fmtDate(c.expiresAt) : 'never';
+      const stripe = c.stripeSyncError
+        ? `<span class="badge badge-red" title="${esc(c.stripeSyncError)}">not synced</span>`
+        : (c.stripePromotionCodeId ? '<span class="badge badge-green" title="Usable on Stripe checkout">live</span>' : '<span class="badge badge-grey" title="Will be created on the next sync">not synced</span>');
       return `
         <tr>
           <td class="mono" style="font-weight:700;">${esc(c.code)}</td>
           <td>${esc(discount)}</td>
           <td>${esc(used)}</td>
           <td>${esc(expires)}</td>
+          <td>${stripe}</td>
           <td>${c.active ? statusBadge('active') : statusBadge('inactive')}</td>
           <td style="text-align:right;">
             <button class="btn btn-outline btn-sm" onclick="toggleDiscountCode('${esc(c.code)}', ${!c.active}, this)">${c.active ? 'Deactivate' : 'Activate'}</button>
           </td>
         </tr>`;
-    }).join('') : '<tr><td colspan="6" class="empty">No discount codes yet.</td></tr>';
+    }).join('') : '<tr><td colspan="7" class="empty">No discount codes yet.</td></tr>';
   } catch (err) {
-    body.innerHTML = `<tr><td colspan="6" class="empty">${esc(err.message)}</td></tr>`;
+    body.innerHTML = `<tr><td colspan="7" class="empty">${esc(err.message)}</td></tr>`;
   }
 }
 
@@ -3805,10 +3818,41 @@ async function submitDiscountCode(button) {
   if (note) body.note = note;
 
   const run = withBusy(button, async () => {
-    await api('CreateDiscountCode', body);
+    const created = await api('CreateDiscountCode', body);
     closeModal();
-    showToast(`Discount code ${body.code || code} created`, 'success');
+    if (created && created.stripeSyncError) {
+      showToast(`Code saved, but Stripe rejected it: ${created.stripeSyncError}`, 'error');
+    } else {
+      showToast(`Discount code ${body.code || code} created and live on Stripe`, 'success');
+    }
     await loadDiscountCodes();
+  });
+  await run();
+}
+
+async function syncDiscountCodes(button) {
+  const run = withBusy(button, async () => {
+    const res = await api('SyncDiscountCodes');
+    if (res.failed) {
+      showToast(`Synced ${res.synced}; ${res.failed} failed. ${Object.values(res.failures || {})[0] || ''}`, 'error');
+    } else {
+      showToast(`${res.synced} code${res.synced === 1 ? '' : 's'} synced to Stripe (${res.mode} mode)`, 'success');
+    }
+    await loadDiscountCodes();
+    await renderSettings();
+  });
+  await run();
+}
+
+async function syncPlanPrices(button) {
+  const run = withBusy(button, async () => {
+    const res = await api('SyncPlanPrices');
+    if (res.failed) {
+      showToast(`${res.synced} synced, ${res.failed} failed. ${Object.values(res.failures || {})[0] || ''}`, 'error');
+    } else {
+      showToast(`${res.synced} price${res.synced === 1 ? '' : 's'} synced to Stripe (${res.mode} mode)`, 'success');
+    }
+    await renderSettings();
   });
   await run();
 }
@@ -3950,8 +3994,9 @@ async function saveCancellation(button) {
 
 function openPlanEditor(planId) {
   const plan = state.plans.find(p => p.id === planId) || {
-    id: '', name: '', description: '', pricePence: 0, billingInterval: 'month',
-    bookingAllowance: 0, trialDays: 0, active: true, benefits: []
+    id: '', name: '', description: '',     pricePence: 0, billingInterval: 'month',
+    bookingAllowance: 0, trialDays: 0, active: true, benefits: [],
+    priorityRank: 0, multiBranch: false
   };
   openModal(
     planId ? 'Edit plan' : 'New plan',
@@ -3993,6 +4038,17 @@ function openPlanEditor(planId) {
           <input class="form-input" id="plan-allowance" type="number" min="0" value="${plan.bookingAllowance || 0}">
         </div>
       </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Priority rank (0 = standard queue)</label>
+          <input class="form-input" id="plan-priority" type="number" min="0" value="${plan.priorityRank || 0}">
+          <div class="form-hint">Shifts posted on a higher rank appear above lower tiers in the practitioner app.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Multi-branch</label>
+          <label class="check-row" style="margin-top:8px;"><input type="checkbox" id="plan-multibranch" ${plan.multiBranch ? 'checked' : ''}> Allow more than one location</label>
+        </div>
+      </div>
       <div class="form-group">
         <label class="form-label">Benefits (one per line)</label>
         <textarea class="form-textarea" id="plan-benefits" style="min-height:100px;">${esc((plan.benefits || []).join('\n'))}</textarea>
@@ -4016,6 +4072,8 @@ async function savePlan(planId, button) {
     bookingAllowance: Number(document.getElementById('plan-allowance').value || 0),
     trialDays: Number(document.getElementById('plan-trial').value || 0),
     active: document.getElementById('plan-active').checked,
+    priorityRank: Number(document.getElementById('plan-priority').value || 0),
+    multiBranch: document.getElementById('plan-multibranch').checked,
     benefits: document.getElementById('plan-benefits').value.split('\n').map(s => s.trim()).filter(Boolean)
   };
   if (!payload.id || !payload.name) { showToast('Plan ID and name are required', 'error'); return; }

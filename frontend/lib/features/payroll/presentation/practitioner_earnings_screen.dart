@@ -1,5 +1,7 @@
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
@@ -26,6 +28,30 @@ class PractitionerEarningsScreen extends ConsumerStatefulWidget {
 }
 
 class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarningsScreen> {
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Opens the payslip PDF an admin uploaded for this period. Resolves the
+  /// storage path to a download URL at tap time: payslips are private, so a
+  /// link cannot be baked into the document.
+  Future<void> _openPayslip(Payslip ps) async {
+    if (ps.storagePath.isEmpty) {
+      _toast('This payslip has no file attached yet. Please contact your payroll contact.');
+      return;
+    }
+    try {
+      final url = await FirebaseStorage.instance.ref(ps.storagePath).getDownloadURL();
+      final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened) {
+        _toast('Could not open the payslip on this device.');
+      }
+    } catch (_) {
+      _toast('Could not open the payslip. Please try again or contact support.');
+    }
+  }
+
   void _editBankDetails(PayrollProfile profile) {
     final nameCtrl = TextEditingController(text: profile.bankAccountName);
     final accCtrl = TextEditingController();
@@ -246,9 +272,9 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'TOTAL GROSS EARNINGS',
-                                style: TextStyle(
+                              Text(
+                                earnings.headlineLabel,
+                                style: const TextStyle(
                                   color: Color(0xFF94A3B8),
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.bold,
@@ -261,16 +287,16 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                                   color: Colors.white.withValues(alpha: 0.16),
                                   borderRadius: BorderRadius.circular(AppRadius.pill),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'HMRC PAYE',
-                                  style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
+                                  style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            earnings.grossPayFormatted,
+                            earnings.headlineAmount,
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 34,
@@ -279,6 +305,12 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                             ),
                           ),
                           const SizedBox(height: 14),
+                          const SizedBox(height: 8),
+                          Text(
+                            earnings.lifetimeCaption,
+                            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                          ),
+                          const SizedBox(height: 10),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             decoration: BoxDecoration(
@@ -294,9 +326,9 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                                     const SizedBox(width: 8),
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: const [
-                                        Text('Upcoming Payout', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
-                                        Text('Friday, 24 Oct', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                      children: [
+                                        Text(earnings.headlineCaption, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                                        Text(earnings.headlinePeriodText, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                                       ],
                                     ),
                                   ],
@@ -307,7 +339,7 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                                     color: const Color(0xFF059669),
                                     borderRadius: BorderRadius.circular(AppRadius.pill),
                                   ),
-                                  child: const Text('In Transit', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                                  child: Text(earnings.headlineStatus, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
                                 ),
                               ],
                             ),
@@ -340,7 +372,7 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                             child: Column(
                               children: [
                                 Text(
-                                  earnings.basicPayFormatted,
+                                  earnings.headlineBasic,
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -356,13 +388,13 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                             child: Column(
                               children: [
                                 Text(
-                                  earnings.holidayPayFormatted,
+                                  earnings.headlineHoliday,
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF2563EB)),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
-                                const Text('Holiday (12%)', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
+                                const Text('Holiday (12.07%)', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
                               ],
                             ),
                           ),
@@ -372,7 +404,7 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                             child: Column(
                               children: [
                                 Text(
-                                  earnings.billableHoursFormatted,
+                                  earnings.headlineHours,
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -383,16 +415,18 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                             ),
                           ),
                           Container(height: 24, width: 1, color: const Color(0xFFE2E8F0)),
-                          // Tax Code
+                          // Approved work not yet on a payroll run
                           Expanded(
                             child: Column(
-                              children: const [
+                              children: [
                                 Text(
-                                  '1257L',
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF1B2A4A)),
+                                  earnings.pendingFormatted,
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900, color: Color(0xFF1B2A4A)),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                SizedBox(height: 2),
-                                Text('Tax Code', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
+                                const SizedBox(height: 2),
+                                const Text('Awaiting Payroll', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
                               ],
                             ),
                           ),
@@ -484,7 +518,7 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: const [
                   Text('Issued Payslips', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF0F172A))),
-                  Text('Weekly Cadence', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+                  Text('From payroll runs', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
                 ],
               ),
               const SizedBox(height: 10),
@@ -543,21 +577,17 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFECFDF5),
+                                    color: const Color(0xFFEFF6FF),
                                     borderRadius: BorderRadius.circular(AppRadius.pill),
-                                    border: Border.all(color: const Color(0xFFA7F3D0)),
+                                    border: Border.all(color: const Color(0xFFBFDBFE)),
                                   ),
-                                  child: const Text('Paid', style: TextStyle(color: Color(0xFF059669), fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                  child: const Text('Payslip PDF', style: TextStyle(color: Color(0xFF2563EB), fontSize: 10.5, fontWeight: FontWeight.bold)),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 10),
                             InkWell(
-                              onTap: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Downloading ${ps.fileName}...')),
-                                );
-                              },
+                              onTap: () => _openPayslip(ps),
                               borderRadius: BorderRadius.circular(10),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(vertical: 8),

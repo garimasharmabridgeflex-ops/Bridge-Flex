@@ -3,6 +3,7 @@ package function
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -30,6 +31,7 @@ func init() {
 	functions.HTTP("CreateDiscountCode", authed(createDiscountCode))
 	functions.HTTP("ListDiscountCodes", authed(listDiscountCodes))
 	functions.HTTP("SetDiscountCodeActive", authed(setDiscountCodeActive))
+	functions.HTTP("SyncDiscountCodes", authed(syncDiscountCodes))
 }
 
 // discountCodes/{code} — admin-authored promotional codes (owner brief §10
@@ -48,6 +50,15 @@ type DiscountCode struct {
 	CreatedBy      string     `firestore:"createdBy" json:"createdBy"`
 	CreatedAt      time.Time  `firestore:"createdAt" json:"createdAt"`
 	LastRedeemedAt *time.Time `firestore:"lastRedeemedAt,omitempty" json:"lastRedeemedAt,omitempty"`
+
+	// Stripe mirror. A discount code only works on Stripe's checkout page once
+	// these are set; StripeSyncError is shown in the console so a code that was
+	// saved but not mirrored cannot look live.
+	StripeCouponID        string     `firestore:"stripeCouponId,omitempty" json:"stripeCouponId,omitempty"`
+	StripePromotionCodeID string     `firestore:"stripePromotionCodeId,omitempty" json:"stripePromotionCodeId,omitempty"`
+	StripeMode            string     `firestore:"stripeMode,omitempty" json:"stripeMode,omitempty"`
+	StripeSyncedAt        *time.Time `firestore:"stripeSyncedAt,omitempty" json:"stripeSyncedAt,omitempty"`
+	StripeSyncError       string     `firestore:"stripeSyncError,omitempty" json:"stripeSyncError,omitempty"`
 }
 
 var discountCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,31}$`)
@@ -138,6 +149,20 @@ func createDiscountCode(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
+	// Mirror the code into Stripe so it can actually be typed on the hosted
+	// checkout page. A mirror failure does not undo the local code (the admin
+	// may still record a manual discount with it), but it is returned so the
+	// console can show the code as not live rather than implying it works.
+	if client, mode := stripeDiscountSyncEnabled(); client != nil {
+		if err := syncDiscountCodeToStripe(ctx, client, mode, &entry); err != nil {
+			entry.StripeSyncError = err.Error()
+			slog.Warn("discount code stripe sync failed", "code", code, "error", err)
+		} else {
+			refreshStripeRedemptions(ctx, client, &entry)
+		}
+		persistDiscountStripeState(ctx, db, &entry)
+	}
+
 	httpjson.WriteJSON(w, http.StatusCreated, entry)
 }
 
@@ -158,6 +183,7 @@ func listDiscountCodes(w http.ResponseWriter, r *http.Request) {
 	iter := db.Collection("discountCodes").OrderBy("createdAt", firestore.Desc).Documents(ctx)
 	defer iter.Stop()
 
+	client, mode := stripeDiscountSyncEnabled()
 	list := make([]DiscountCode, 0)
 	for {
 		doc, err := iter.Next()
@@ -170,6 +196,21 @@ func listDiscountCodes(w http.ResponseWriter, r *http.Request) {
 		}
 		var code DiscountCode
 		_ = doc.DataTo(&code)
+		code.Code = doc.Ref.ID
+
+		// Auto-sync codes that predate Stripe mirroring (or whose last attempt
+		// failed) the first time the console lists them. The owner should never
+		// have to press a button for a code they already created to start
+		// working at checkout.
+		if client != nil && (code.StripePromotionCodeID == "" || code.StripeMode != mode || code.StripeSyncError != "") {
+			if err := syncDiscountCodeToStripe(ctx, client, mode, &code); err != nil {
+				code.StripeSyncError = err.Error()
+				slog.Warn("discount code auto-sync failed", "code", code.Code, "error", err)
+			} else {
+				refreshStripeRedemptions(ctx, client, &code)
+			}
+			persistDiscountStripeState(ctx, db, &code)
+		}
 		list = append(list, code)
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"codes": list})
@@ -206,17 +247,39 @@ func setDiscountCodeActive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ref := db.Collection("discountCodes").Doc(code)
-	if _, err := ref.Get(ctx); status.Code(err) == codes.NotFound {
+	snap, err := ref.Get(ctx)
+	if status.Code(err) == codes.NotFound {
 		httpjson.WriteError(w, http.StatusNotFound, "NOT_FOUND", "Discount code not found")
 		return
 	} else if err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
+	var dc DiscountCode
+	if err := snap.DataTo(&dc); err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+
+	// Stripe is updated before Firestore: if Stripe refuses, the code stays
+	// active locally too, so the console never claims a code is off while
+	// customers can still redeem it at checkout.
+	if client, mode := stripeDiscountSyncEnabled(); client != nil {
+		dc.Active = req.Active
+		if err := syncDiscountCodeToStripe(ctx, client, mode, &dc); err != nil {
+			dc.StripeSyncError = err.Error()
+			httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_SYNC_FAILED",
+				"Stripe could not be updated, so the code was left unchanged: "+err.Error())
+			return
+		}
+	}
 
 	if _, err := ref.Update(ctx, []firestore.Update{{Path: "active", Value: req.Active}}); err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
+	}
+	if client, _ := stripeDiscountSyncEnabled(); client != nil {
+		persistDiscountStripeState(ctx, db, &dc)
 	}
 
 	_ = audit.WriteAudit(ctx, db, audit.Entry{
@@ -227,6 +290,73 @@ func setDiscountCodeActive(w http.ResponseWriter, r *http.Request) {
 	})
 
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"code": code, "active": req.Active})
+}
+
+// syncDiscountCodes — POST /syncDiscountCodes. Admin only. Re-mirrors every
+// code that predates Stripe sync (or whose sync failed). Codes created before
+// this existed live only in Firestore, which is why they were rejected on
+// Stripe's checkout page.
+func syncDiscountCodes(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !isAdmin(ctx) {
+		httpjson.WriteError(w, http.StatusForbidden, "NOT_ADMIN", "Admin permissions required")
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpjson.WriteError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
+		return
+	}
+
+	client, mode := stripeDiscountSyncEnabled()
+	if client == nil {
+		httpjson.WriteError(w, http.StatusConflict, "STRIPE_NOT_CONFIGURED",
+			"Set STRIPE_SECRET_KEY on functions-core before syncing discount codes")
+		return
+	}
+
+	db, err := fsDB(ctx)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", "firestore unavailable")
+		return
+	}
+
+	docs, err := db.Collection("discountCodes").OrderBy("createdAt", firestore.Desc).Documents(ctx).GetAll()
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+
+	synced, failed := 0, 0
+	failures := map[string]string{}
+	for _, doc := range docs {
+		var dc DiscountCode
+		if doc.DataTo(&dc) != nil {
+			continue
+		}
+		dc.Code = doc.Ref.ID
+		if err := syncDiscountCodeToStripe(ctx, client, mode, &dc); err != nil {
+			dc.StripeSyncError = err.Error()
+			failed++
+			failures[dc.Code] = err.Error()
+		} else {
+			refreshStripeRedemptions(ctx, client, &dc)
+			synced++
+		}
+		persistDiscountStripeState(ctx, db, &dc)
+	}
+
+	_ = audit.WriteAudit(ctx, db, audit.Entry{
+		Action:   "discount.sync_stripe",
+		ActorUID: auth.UID(ctx),
+		Metadata: map[string]any{"synced": synced, "failed": failed, "mode": mode},
+	})
+
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+		"synced":   synced,
+		"failed":   failed,
+		"failures": failures,
+		"mode":     mode,
+	})
 }
 
 // redeemDiscount validates a code inside the caller's transaction and counts

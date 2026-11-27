@@ -45,7 +45,7 @@ class _NurseryOnboardingScreenState
   final _billingEmailController = TextEditingController();
   final _billingContactController = TextEditingController();
   final _staffingReqController = TextEditingController();
-  String _paymentMethod = 'bank_transfer';
+  String _paymentMethod = 'card';
 
   @override
   void initState() {
@@ -348,28 +348,30 @@ class _NurseryOnboardingScreenState
                   keyboardType: TextInputType.number,
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                Text('Preferred payment method',
+                Text('Payment method',
                     style: Theme.of(context).textTheme.labelLarge),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Bank Transfer (BACS)'),
-                      selected: _paymentMethod == 'bank_transfer',
-                      onSelected: (_) => setState(() => _paymentMethod = 'bank_transfer'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Direct Debit'),
-                      selected: _paymentMethod == 'direct_debit',
-                      onSelected: (_) => setState(() => _paymentMethod = 'direct_debit'),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Card'),
-                      selected: _paymentMethod == 'card',
-                      onSelected: (_) => setState(() => _paymentMethod = 'card'),
-                    ),
-                  ],
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.oxford.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    border: Border.all(color: AppColors.oxford.withValues(alpha: 0.12)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.credit_card_rounded, size: 20, color: AppColors.oxford),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Card payment. You add your card securely on Stripe when you choose a paid plan — '
+                          'membership and staffing invoices are then settled automatically. Card details are never stored in the app.',
+                          style: TextStyle(fontSize: 12.5, height: 1.45, color: Color(0xFF64748B)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 AppTextField(

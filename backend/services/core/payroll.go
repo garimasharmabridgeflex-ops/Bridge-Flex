@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -779,6 +780,102 @@ func getPractitionerEarnings(w http.ResponseWriter, r *http.Request) {
 
 	totalBasicPence, totalHolidayPence := CalculateHolidayPayBreakdown(totalGrossPence, pProfile.EligibleForRolledUpHolidayPay)
 
+	// Pay periods this practitioner has been included in. Lines live under
+	// payrollPeriods/{id}/lines, so a collection-group query finds them without
+	// knowing the period ids, and each parent period is then read for its dates.
+	// The app shows real period figures and a real status instead of inventing a
+	// pay date, because nothing here is a placeholder.
+	type periodPay struct {
+		Period PayrollPeriod
+		Line   PayrollLine
+	}
+	var periodPays []periodPay
+	invoicedTimesheets := map[string]bool{}
+	lineDocs, lineErr := db.CollectionGroup("lines").
+		Where("practitionerId", "==", callerUID).
+		Documents(ctx).GetAll()
+	if lineErr == nil {
+		for _, doc := range lineDocs {
+			var line PayrollLine
+			if doc.DataTo(&line) != nil {
+				continue
+			}
+			line.ID = doc.Ref.ID
+			for _, tsID := range line.TimesheetIDs {
+				invoicedTimesheets[tsID] = true
+			}
+			periodRef := doc.Ref.Parent.Parent
+			if periodRef == nil {
+				continue
+			}
+			psnap, err := periodRef.Get(ctx)
+			if err != nil {
+				continue
+			}
+			var period PayrollPeriod
+			if psnap.DataTo(&period) != nil {
+				continue
+			}
+			period.ID = periodRef.ID
+			periodPays = append(periodPays, periodPay{Period: period, Line: line})
+		}
+	}
+	slices.SortStableFunc(periodPays, func(a, b periodPay) int {
+		return b.Period.EndDate.Compare(a.Period.EndDate)
+	})
+
+	// Approved work that no payroll run has picked up yet: that is the money a
+	// practitioner is waiting on, and it is different from lifetime earnings.
+	var pendingShifts int
+	var pendingPence int64
+	for _, ts := range approvedTimesheets {
+		if ts.ID != "" && invoicedTimesheets[ts.ID] {
+			continue
+		}
+		pendingShifts++
+		pendingPence += ts.TotalGrossPayPence
+	}
+
+	var paidToDatePence int64
+	for _, pp := range periodPays {
+		if pp.Line.Status == "paid" || pp.Period.Status == PayrollPeriodPaid {
+			paidToDatePence += pp.Line.GrossPayPence
+		}
+	}
+
+	summarisePeriod := func(pp periodPay) map[string]any {
+		out := map[string]any{
+			"periodId":             pp.Period.ID,
+			"periodName":           pp.Period.PeriodName,
+			"startDate":            pp.Period.StartDate,
+			"endDate":              pp.Period.EndDate,
+			"status":               pp.Period.Status,
+			"lineStatus":           pp.Line.Status,
+			"grossPayPence":        pp.Line.GrossPayPence,
+			"basicPayPence":        pp.Line.BasicPayPence,
+			"holidayPayPence":      pp.Line.HolidayPayPence,
+			"completedShifts":      pp.Line.CompletedShiftCount,
+			"totalBillableMinutes": pp.Line.TotalBillableMinutes,
+		}
+		if pp.Period.PaidAt != nil {
+			out["paidAt"] = pp.Period.PaidAt
+		} else if pp.Line.PaidAt != nil {
+			out["paidAt"] = pp.Line.PaidAt
+		}
+		return out
+	}
+
+	var currentPayPeriod, lastPaidPeriod any
+	for _, pp := range periodPays {
+		paid := pp.Line.Status == "paid" || pp.Period.Status == PayrollPeriodPaid
+		if !paid && currentPayPeriod == nil {
+			currentPayPeriod = summarisePeriod(pp)
+		}
+		if paid && lastPaidPeriod == nil {
+			lastPaidPeriod = summarisePeriod(pp)
+		}
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"totalCompletedShifts":          totalShifts,
 		"totalBillableMinutes":          totalBillableMins,
@@ -786,8 +883,13 @@ func getPractitionerEarnings(w http.ResponseWriter, r *http.Request) {
 		"totalBasicPayPence":            totalBasicPence,
 		"totalHolidayPayPence":          totalHolidayPence,
 		"eligibleForRolledUpHolidayPay": pProfile.EligibleForRolledUpHolidayPay,
-		"recentTimesheets":              approvedTimesheets,
+		"currentPayPeriod":              currentPayPeriod,
+		"lastPaidPeriod":                lastPaidPeriod,
+		"pendingApprovedShifts":         pendingShifts,
+		"pendingApprovedPence":          pendingPence,
+		"paidToDatePence":               paidToDatePence,
 		"payslips":                      payslips,
+		"recentTimesheets":              approvedTimesheets,
 	})
 }
 

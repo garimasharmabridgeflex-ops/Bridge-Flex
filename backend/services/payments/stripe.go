@@ -37,6 +37,16 @@ type stripeClient struct {
 	base      string
 }
 
+// stripeKeyMode is "test" for a sandbox key and "live" otherwise. Price and
+// promotion-code ids are scoped to one mode, so checkout only trusts a plan's
+// stored id when it was minted in the mode this function is running.
+func stripeKeyMode() string {
+	if strings.HasPrefix(os.Getenv("STRIPE_SECRET_KEY"), "sk_test_") {
+		return "test"
+	}
+	return "live"
+}
+
 func newStripeClient() (*stripeClient, error) {
 	key := os.Getenv("STRIPE_SECRET_KEY")
 	if key == "" {
@@ -58,13 +68,41 @@ type stripeErrorBody struct {
 }
 
 func (c *stripeClient) do(ctx context.Context, method, path string, params url.Values, out any) error {
+	return c.doKey(ctx, method, path, params, out, "")
+}
+
+// doKey sends one request, retrying transient failures. A POST is only retried
+// when an Idempotency-Key is supplied — Stripe returns the original session or
+// customer for a repeated key, so a timeout after Stripe accepted the request
+// cannot create a second checkout session or a second charge.
+func (c *stripeClient) doKey(ctx context.Context, method, path string, params url.Values, out any, idempotencyKey string) error {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		retryable, err := c.doOnce(ctx, method, path, params, out, idempotencyKey)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if !retryable || (method == http.MethodPost && idempotencyKey == "") {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(250*(1<<attempt)) * time.Millisecond):
+		}
+	}
+	return lastErr
+}
+
+func (c *stripeClient) doOnce(ctx context.Context, method, path string, params url.Values, out any, idempotencyKey string) (retryable bool, err error) {
 	var body io.Reader
 	if method == http.MethodPost {
 		body = strings.NewReader(params.Encode())
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, body)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.SetBasicAuth(c.secretKey, "")
 	if method == http.MethodPost {
@@ -74,27 +112,36 @@ func (c *stripeClient) do(ctx context.Context, method, path string, params url.V
 	// the payload shape this code parses (e.g. invoice.subscription moving
 	// under parent.subscription_details).
 	req.Header.Set("Stripe-Version", "2024-06-20")
+	if idempotencyKey != "" {
+		req.Header.Set("Idempotency-Key", idempotencyKey)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return err
+		return true, err
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return err
+		return true, err
 	}
 	if resp.StatusCode >= 400 {
 		var e stripeErrorBody
 		if json.Unmarshal(raw, &e) == nil && e.Error.Message != "" {
-			return fmt.Errorf("stripe %s: %s", e.Error.Code, e.Error.Message)
+			return resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500,
+				fmt.Errorf("stripe %s: %s", e.Error.Code, e.Error.Message)
 		}
-		return fmt.Errorf("stripe %s %s: status %d", method, path, resp.StatusCode)
+		return resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500,
+			fmt.Errorf("stripe %s %s: status %d", method, path, resp.StatusCode)
 	}
 	if out != nil {
-		return json.Unmarshal(raw, out)
+		return false, json.Unmarshal(raw, out)
 	}
-	return nil
+	return false, nil
+}
+
+func (c *stripeClient) postKey(ctx context.Context, path string, params url.Values, out any, idempotencyKey string) error {
+	return c.doKey(ctx, http.MethodPost, path, params, out, idempotencyKey)
 }
 
 func (c *stripeClient) post(ctx context.Context, path string, params url.Values, out any) error {
@@ -110,6 +157,14 @@ func (c *stripeClient) get(ctx context.Context, path string, params url.Values, 
 
 // --- Response shapes (only the fields this service reads) ------------------
 
+type stripePrice struct {
+	ID         string `json:"id"`
+	UnitAmount int64  `json:"unit_amount"`
+	Currency   string `json:"currency"`
+	Active     bool   `json:"active"`
+	Type       string `json:"type"`
+}
+
 type stripeCustomer struct {
 	ID       string            `json:"id"`
 	Email    string            `json:"email"`
@@ -118,35 +173,35 @@ type stripeCustomer struct {
 }
 
 type stripeCheckoutSession struct {
-	ID               string            `json:"id"`
-	Object           string            `json:"object"`
-	URL              string            `json:"url"`
-	Mode             string            `json:"mode"`
-	Status           string            `json:"status"`
-	PaymentStatus    string            `json:"payment_status"`
-	Customer         string            `json:"customer"`
-	Subscription     string            `json:"subscription"`
-	ClientReference  string            `json:"client_reference_id"`
-	AmountTotal      int64             `json:"amount_total"`
-	Currency         string            `json:"currency"`
-	Metadata         map[string]string `json:"metadata"`
-	PaymentIntent    string            `json:"payment_intent"`
-	CustomerDetails  struct {
+	ID              string            `json:"id"`
+	Object          string            `json:"object"`
+	URL             string            `json:"url"`
+	Mode            string            `json:"mode"`
+	Status          string            `json:"status"`
+	PaymentStatus   string            `json:"payment_status"`
+	Customer        string            `json:"customer"`
+	Subscription    string            `json:"subscription"`
+	ClientReference string            `json:"client_reference_id"`
+	AmountTotal     int64             `json:"amount_total"`
+	Currency        string            `json:"currency"`
+	Metadata        map[string]string `json:"metadata"`
+	PaymentIntent   string            `json:"payment_intent"`
+	CustomerDetails struct {
 		Email string `json:"email"`
 	} `json:"customer_details"`
 }
 
 type stripeSubscription struct {
-	ID               string            `json:"id"`
-	Status           string            `json:"status"`
-	Customer         string            `json:"customer"`
-	CancelAtPeriodEnd bool             `json:"cancel_at_period_end"`
-	CurrentPeriodStart int64           `json:"current_period_start"`
-	CurrentPeriodEnd   int64           `json:"current_period_end"`
-	StartDate        int64             `json:"start_date"`
-	CanceledAt       int64             `json:"canceled_at"`
-	Metadata         map[string]string `json:"metadata"`
-	Items            struct {
+	ID                 string            `json:"id"`
+	Status             string            `json:"status"`
+	Customer           string            `json:"customer"`
+	CancelAtPeriodEnd  bool              `json:"cancel_at_period_end"`
+	CurrentPeriodStart int64             `json:"current_period_start"`
+	CurrentPeriodEnd   int64             `json:"current_period_end"`
+	StartDate          int64             `json:"start_date"`
+	CanceledAt         int64             `json:"canceled_at"`
+	Metadata           map[string]string `json:"metadata"`
+	Items              struct {
 		Data []struct {
 			ID    string `json:"id"`
 			Price struct {

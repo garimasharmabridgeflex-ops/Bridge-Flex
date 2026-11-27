@@ -26,6 +26,7 @@ func init() {
 var (
 	errPlanNotPurchasable = errors.New("that plan cannot be purchased")
 	errPlanNotConfigured  = errors.New("that plan has no Stripe price configured")
+	errPlanPriceMismatch  = errors.New("the plan price is not synced to Stripe")
 )
 
 type checkoutRequest struct {
@@ -102,6 +103,8 @@ func writeCheckoutError(w http.ResponseWriter, err error) {
 		httpjson.WriteError(w, http.StatusBadRequest, "INVALID_PLAN", err.Error())
 	case errors.Is(err, errPlanNotConfigured):
 		httpjson.WriteError(w, http.StatusServiceUnavailable, "PLAN_NOT_CONFIGURED", err.Error())
+	case errors.Is(err, errPlanPriceMismatch):
+		httpjson.WriteError(w, http.StatusConflict, "PLAN_PRICE_MISMATCH", err.Error())
 	default:
 		httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_ERROR", err.Error())
 	}
@@ -122,9 +125,53 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 	if plan == nil || plan.BillingInterval == "none" || plan.PricePence == 0 {
 		return nil, errPlanNotPurchasable
 	}
-	priceID := stripePriceIDFor(plan.ID, plan.StripePriceID)
+
+	// Pay As You Go has no upfront charge: the plan's fee is raised as a
+	// separate invoice for each booking when the shift is posted (see core's
+	// createBookingFeeInvoice). Charging it here too billed the first booking
+	// twice. Activation is a local state change, so return `updated` and let
+	// the app refresh rather than opening a checkout page. This runs before
+	// price resolution because PAYG needs no Stripe Price at signup.
+	if plan.BillingInterval == "per_booking" {
+		if _, err := db.Collection("subscriptions").Doc(uid).Set(ctx, map[string]any{
+			"nurseryId":     uid,
+			"planId":        plan.ID,
+			"planName":      plan.Name,
+			"status":        "active",
+			"paymentMethod": "payg",
+			"updatedAt":     time.Now().UTC(),
+		}, firestore.MergeAll); err != nil {
+			return nil, err
+		}
+		return &checkoutResult{PlanID: plan.ID, Updated: true}, nil
+	}
+
+	priceOverride := plan.StripePriceID
+	if plan.StripeMode != "" && plan.StripeMode != stripeKeyMode() {
+		// The plan was synced against the other Stripe environment. Fall back
+		// to this environment's provisioned price instead of sending Stripe an
+		// id it will reject.
+		priceOverride = ""
+	}
+	priceID := stripePriceIDFor(plan.ID, priceOverride)
 	if priceID == "" {
 		return nil, errPlanNotConfigured
+	}
+
+	// Never charge a price the admin cannot see in the console. Stripe prices
+	// are immutable, so an admin price edit only takes effect once core has
+	// created the matching Stripe Price; until then this refuses checkout
+	// instead of silently billing the old amount.
+	var price stripePrice
+	if err := client.get(ctx, "/prices/"+priceID, nil, &price); err != nil {
+		return nil, err
+	}
+	if price.UnitAmount != plan.PricePence {
+		return nil, fmt.Errorf("%w: admin price is £%.2f but Stripe price %s is £%.2f",
+			errPlanPriceMismatch, float64(plan.PricePence)/100, priceID, float64(price.UnitAmount)/100)
+	}
+	if price.Currency != "gbp" {
+		return nil, fmt.Errorf("%w: Stripe price %s is in %s, not GBP", errPlanPriceMismatch, priceID, price.Currency)
 	}
 
 	subData := map[string]any{}
@@ -164,7 +211,7 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 		params.Set("description", strings.TrimSpace("KFlex nursery "+name))
 		params.Set("metadata[nurseryId]", uid)
 		var cust stripeCustomer
-		if err := client.post(ctx, "/customers", params, &cust); err != nil {
+		if err := client.postKey(ctx, "/customers", params, &cust, "kflex-customer-"+uid); err != nil {
 			return nil, err
 		}
 		customerID = cust.ID
@@ -208,8 +255,11 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 		params.Set("payment_intent_data[metadata][planId]", plan.ID)
 	}
 
+	// A double-tapped "Start plan" button or a retried request within the same
+	// minute reopens the same checkout session instead of creating two.
+	sessionKey := fmt.Sprintf("kflex-checkout-%s-%s-%d", uid, plan.ID, time.Now().Unix()/60)
 	var session stripeCheckoutSession
-	if err := client.post(ctx, "/checkout/sessions", params, &session); err != nil {
+	if err := client.postKey(ctx, "/checkout/sessions", params, &session, sessionKey); err != nil {
 		return nil, err
 	}
 
@@ -283,7 +333,8 @@ func switchExistingSubscription(ctx context.Context, db *firestore.Client, clien
 	params.Set("metadata[nurseryId]", uid)
 	params.Set("metadata[planId]", plan.ID)
 	var updated stripeSubscription
-	if err := client.post(ctx, "/subscriptions/"+existingSubID, params, &updated); err != nil {
+	if err := client.postKey(ctx, "/subscriptions/"+existingSubID, params, &updated,
+		"kflex-switch-"+existingSubID+"-"+priceID); err != nil {
 		return nil, false, err
 	}
 

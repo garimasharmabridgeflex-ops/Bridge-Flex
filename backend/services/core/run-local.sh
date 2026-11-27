@@ -118,6 +118,12 @@ declare -A FUNCS=(
   [ListDiscountCodes]=8224
   [SetDiscountCodeActive]=8225
   [SendAdminNotification]=8226
+  [SyncPlanPrices]=8231
+  [SyncDiscountCodes]=8232
+  [GetMailSettings]=8233
+  [GetAutomationSettings]=8234
+  [GetStripeStatus]=8235
+  [ListEmailTemplates]=8236
 )
 
 pids=()

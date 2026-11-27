@@ -310,7 +310,7 @@ class _PostShiftScreenState extends ConsumerState<PostShiftScreen> {
           iconColor: const Color(0xFFD97706),
           title: 'Account Verification Required',
           message:
-              'Your nursery registration is currently being verified by our compliance team. Once verified, you will receive your 14-day free trial and will be able to post shifts and book qualified practitioners.',
+              'Your nursery registration is currently being verified by our compliance team. Once verified, you will receive your free trial and will be able to post shifts and book qualified practitioners.',
           actionLabel: 'Return to Dashboard',
           onAction: () => context.go('/'),
         );
@@ -328,7 +328,7 @@ class _PostShiftScreenState extends ConsumerState<PostShiftScreen> {
             iconColor: const Color(0xFF2563EB),
             title: 'Membership Required to Post Shifts',
             message:
-                'Your 14-day free trial has expired. To post new shifts and access our verified practitioner pool, please activate a membership plan or choose pay-as-you-go.',
+                'Your free trial has expired. To post new shifts and access our verified practitioner pool, please activate a membership plan or choose pay-as-you-go.',
             actionLabel: 'View Membership Plans',
             onAction: () => context.push('/billing/subscriptions'),
           );

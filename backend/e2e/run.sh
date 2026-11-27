@@ -78,13 +78,14 @@ fi
 # ── 3. functions-core endpoints the console calls ───────────────────────────
 ENDPOINTS='
 GetPlatformStats ListAllUsers ListPendingDocuments ListRatings
-UpdateCompanyInfo ListRateCards UpsertRateCard UpsertPlan
+UpdateCompanyInfo ListRateCards UpsertRateCard UpsertPlan SyncPlanPrices
 GetFeatureFlags UpdateFeatureFlags ListAuditLogs
 AdminSavePolicyDraft AdminApprovePolicy AdminPublishPolicy ListPolicies
-CreateDiscountCode ListDiscountCodes SetDiscountCodeActive SendAdminNotification
+CreateDiscountCode ListDiscountCodes SetDiscountCodeActive SyncDiscountCodes SendAdminNotification
 GetCompanySettings GetAdminPlans
 GetCancellationPolicy UpdateCancellationPolicy
 GetInvoiceDocument ListInvoices
+GetMailSettings GetAutomationSettings GetStripeStatus ListEmailTemplates
 '
 
 echo "==> building functions-core…"

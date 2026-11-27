@@ -45,14 +45,20 @@ class TrialCountdown {
   const TrialCountdown({
     required this.daysRemaining,
     required this.isExpired,
+    this.trialDays = 14,
   });
 
   final int daysRemaining;
   final bool isExpired;
 
+  /// The trial length configured on the trial plan, so copy says "21-day"
+  /// when an admin changes it rather than always claiming 14.
+  final int trialDays;
+
   factory TrialCountdown.fromJson(Map<String, dynamic> json) => TrialCountdown(
         daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
         isExpired: json['isExpired'] as bool? ?? false,
+        trialDays: (json['trialDays'] as num?)?.toInt() ?? 14,
       );
 }
 
@@ -67,7 +73,7 @@ class NurserySubscription {
     required this.currentPeriodStart,
     required this.currentPeriodEnd,
     this.cancelAtPeriodEnd = false,
-    this.paymentMethod = 'bank_transfer',
+    this.paymentMethod = 'card',
     this.assignedByAdmin = false,
     this.stripeCustomerId = '',
     this.stripeSubscriptionId = '',
@@ -122,7 +128,7 @@ class NurserySubscription {
       currentPeriodStart: parseDate(json['currentPeriodStart']),
       currentPeriodEnd: parseDate(json['currentPeriodEnd']),
       cancelAtPeriodEnd: json['cancelAtPeriodEnd'] as bool? ?? false,
-      paymentMethod: json['paymentMethod'] as String? ?? 'bank_transfer',
+      paymentMethod: json['paymentMethod'] as String? ?? 'card',
       assignedByAdmin: json['assignedByAdmin'] as bool? ?? false,
       stripeCustomerId: json['stripeCustomerId'] as String? ?? '',
       stripeSubscriptionId: json['stripeSubscriptionId'] as String? ?? '',
@@ -181,7 +187,7 @@ class Invoice {
     this.vatRate = 0.0,
     this.vatPence = 0,
     this.totalPence = 0,
-    this.paymentMethod = 'bank_transfer',
+    this.paymentMethod = 'card',
     this.paidAt,
     this.paymentReference = '',
     this.notes = '',
@@ -275,7 +281,7 @@ class Invoice {
       vatRate: (json['vatRate'] as num?)?.toDouble() ?? 0.0,
       vatPence: (json['vatPence'] as num?)?.toInt() ?? 0,
       totalPence: (json['totalPence'] as num?)?.toInt() ?? 0,
-      paymentMethod: json['paymentMethod'] as String? ?? 'bank_transfer',
+      paymentMethod: json['paymentMethod'] as String? ?? 'card',
       paidAt: parseDateOpt(json['paidAt']),
       paymentReference: json['paymentReference'] as String? ?? '',
       notes: json['notes'] as String? ?? '',

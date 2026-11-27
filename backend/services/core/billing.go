@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -32,6 +33,7 @@ func init() {
 	functions.HTTP("GetPlans", getPlans)
 	functions.HTTP("GetAdminPlans", authed(getAdminPlans))
 	functions.HTTP("UpsertPlan", authed(upsertPlan))
+	functions.HTTP("SyncPlanPrices", authed(syncPlanPrices))
 	functions.HTTP("GetNurserySubscription", authed(getNurserySubscription))
 	functions.HTTP("AssignNurseryPlan", authed(assignNurseryPlan))
 	functions.HTTP("RequestPlanChange", authed(requestPlanChange))
@@ -70,6 +72,7 @@ func defaultPlans() []Plan {
 			TrialDays:        0,
 			Active:           true,
 			Benefits:         []string{"Unlimited bookings", "Priority notifications", "Standard staffing support"},
+			PriorityRank:     1,
 			CreatedAt:        now,
 			UpdatedAt:        now,
 		},
@@ -83,6 +86,8 @@ func defaultPlans() []Plan {
 			TrialDays:        0,
 			Active:           true,
 			Benefits:         []string{"Dedicated account manager", "Fastest matching", "Multi-branch support"},
+			PriorityRank:     2,
+			MultiBranch:      true,
 			CreatedAt:        now,
 			UpdatedAt:        now,
 		},
@@ -115,6 +120,7 @@ func findPlan(ctx context.Context, db *firestore.Client, planID string) (*Plan, 
 				return nil, err
 			}
 			p.ID = snap.Ref.ID
+			applyPlanTierDefaults(snap, &p)
 			if !p.Active {
 				return nil, nil
 			}
@@ -131,6 +137,159 @@ func findPlan(ctx context.Context, db *firestore.Client, planID string) (*Plan, 
 		}
 	}
 	return nil, nil
+}
+
+// nurseryPlan resolves a nursery's subscription together with the plan that
+// governs its limits. A nursery with no subscription, not yet approved, or on
+// a plan that has since been deleted gets (nil, nil) and is treated as
+// unlimited — the same behaviour every nursery had before tiers were enforced,
+// so enabling a limit can never retroactively lock someone out.
+func nurseryPlan(ctx context.Context, db *firestore.Client, nurseryID string) (*NurserySubscription, *Plan) {
+	snap, err := db.Collection("subscriptions").Doc(nurseryID).Get(ctx)
+	if err != nil {
+		return nil, nil
+	}
+	var sub NurserySubscription
+	if snap.DataTo(&sub) != nil {
+		return nil, nil
+	}
+	plan, err := findPlan(ctx, db, sub.PlanID)
+	if err != nil {
+		return &sub, nil
+	}
+	return &sub, plan
+}
+
+// allowanceWindowStart is the start of the period whose bookings count against
+// a plan's booking allowance: the current paid period where there is one,
+// otherwise the trial, otherwise the last 30 days for legacy rows with neither.
+func allowanceWindowStart(sub *NurserySubscription, now time.Time) time.Time {
+	if sub != nil {
+		if !sub.CurrentPeriodStart.IsZero() && sub.CurrentPeriodStart.Before(now) {
+			return sub.CurrentPeriodStart
+		}
+		if sub.TrialStartDate != nil && sub.TrialStartDate.Before(now) {
+			return *sub.TrialStartDate
+		}
+	}
+	return now.AddDate(0, 0, -30)
+}
+
+// bookingsUsed counts the shifts a nursery has posted since window. Cancelled
+// shifts still count: the allowance caps bookings made, not bookings kept.
+//
+// Counted in Go from a nurseryId-only query because the per-nursery set is
+// small and this avoids a composite index being required before launch.
+func bookingsUsed(ctx context.Context, db *firestore.Client, nurseryID string, window time.Time) int {
+	docs, err := db.Collection("shifts").Where("nurseryId", "==", nurseryID).Documents(ctx).GetAll()
+	if err != nil {
+		return 0
+	}
+	used := 0
+	for _, doc := range docs {
+		var s Shift
+		if doc.DataTo(&s) != nil {
+			continue
+		}
+		if !s.CreatedAt.IsZero() && s.CreatedAt.Before(window) {
+			continue
+		}
+		used++
+	}
+	return used
+}
+
+// bookingAllowance blocks a nursery from posting beyond its plan's allowance.
+// A 0 allowance means unlimited, which is what every seeded plan ships with
+// until the owner sets numbers in Settings → Plans.
+func bookingAllowance(ctx context.Context, db *firestore.Client, nurseryID string) (plan *Plan, used int, limited bool) {
+	sub, plan := nurseryPlan(ctx, db, nurseryID)
+	if plan == nil || plan.BookingAllowance <= 0 {
+		return plan, 0, false
+	}
+	used = bookingsUsed(ctx, db, nurseryID, allowanceWindowStart(sub, time.Now().UTC()))
+	return plan, used, used >= plan.BookingAllowance
+}
+
+// createBookingFeeInvoice raises the pay-as-you-go booking fee against a
+// nursery. It is issued as its own invoice rather than folded into the weekly
+// staffing run: the owner brief requires the £9.99 booking fee to be charged
+// separately from the hourly staffing charge.
+func createBookingFeeInvoice(ctx context.Context, db *firestore.Client, nurseryID, nurseryName, shiftID, shiftTitle string, feePence int64) (*Invoice, error) {
+	now := time.Now().UTC()
+
+	vatPublished := false
+	if compDoc, err := db.Collection("platformConfig").Doc("company").Get(ctx); err == nil {
+		var comp CompanyConfig
+		if compDoc.DataTo(&comp) == nil && comp.VATNumber.Published && comp.VATNumber.Value != "" {
+			vatPublished = true
+		}
+	}
+
+	lineItems := []InvoiceLineItem{{
+		Type:        "booking_fee",
+		Description: fmt.Sprintf("Booking fee (%s)", shiftTitle),
+		Quantity:    1,
+		UnitPence:   feePence,
+		TotalPence:  feePence,
+		ShiftID:     shiftID,
+	}}
+	subtotal, vatRate, vatPence, total := CalculateInvoiceAmounts(lineItems, vatPublished)
+
+	invoiceNum, err := GenerateNextInvoiceNumber(ctx, db, now.Year())
+	if err != nil {
+		return nil, err
+	}
+	invID := fmt.Sprintf("inv_%s_%s", now.Format("20060102"), invoiceNum)
+	inv := Invoice{
+		ID:            invID,
+		InvoiceNumber: invoiceNum,
+		NurseryID:     nurseryID,
+		NurseryName:   nurseryName,
+		IssueDate:     now,
+		DueDate:       now.Add(7 * 24 * time.Hour),
+		Status:        InvoiceIssued,
+		Type:          "booking_fee",
+		LineItems:     lineItems,
+		SubtotalPence: subtotal,
+		VATRate:       vatRate,
+		VATPence:      vatPence,
+		TotalPence:    total,
+		PaymentMethod: invoicePaymentMethod(),
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	if _, err := db.Collection("invoices").Doc(invID).Set(ctx, inv); err != nil {
+		return nil, err
+	}
+
+	_, _, _ = db.Collection("outbox").Add(ctx, outbox.Event{
+		Topic:     topicInvoiceGenerated,
+		Status:    "pending",
+		CreatedAt: now,
+		Payload: map[string]any{
+			"invoiceId":     invID,
+			"invoiceNumber": invoiceNum,
+			"nurseryId":     nurseryID,
+			"totalPence":    total,
+		},
+	})
+
+	if err := pushInvoiceToStripe(ctx, db, &inv); err != nil && !errors.Is(err, errStripeNotConfigured) {
+		slog.Warn("stripe booking-fee mirror failed", "invoiceId", invID, "error", err)
+	}
+
+	data := map[string]string{
+		"invoiceNumber": invoiceNum,
+		"total":         fmt.Sprintf("£%d.%02d", total/100, total%100),
+		"dueDate":       inv.DueDate.Format("2 January 2006"),
+	}
+	if inv.StripeHostedURL != "" {
+		data["payUrl"] = inv.StripeHostedURL
+	}
+	sendTransactionalEmailWithLines(ctx, db, nurseryID, "invoice_generated", data, true, invoiceEmailLines(inv))
+
+	return &inv, nil
 }
 
 func GenerateNextInvoiceNumber(ctx context.Context, db *firestore.Client, year int) (string, error) {
@@ -194,6 +353,7 @@ func getPlans(w http.ResponseWriter, r *http.Request) {
 			var p Plan
 			if err := doc.DataTo(&p); err == nil {
 				p.ID = doc.Ref.ID
+				applyPlanTierDefaults(doc, &p)
 				plans = append(plans, p)
 			}
 		}
@@ -233,11 +393,40 @@ func getAdminPlans(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		plan.ID = doc.Ref.ID
+		applyPlanTierDefaults(doc, &plan)
 		plans = append(plans, plan)
 	}
 	if len(plans) == 0 {
 		plans = defaultPlans()
 	}
+
+	// Heal the catalogue on load. Plans created before price sync existed have
+	// no Stripe price, and without this the owner would have to press "Sync"
+	// before checkout could charge the price shown here. This is idempotent and
+	// only touches plans that are actually missing their Stripe mirror.
+	if client, mode := stripeFromEnv(); client != nil {
+		for i := range plans {
+			p := &plans[i]
+			if !p.Active || p.PricePence <= 0 ||
+				(p.BillingInterval != "month" && p.BillingInterval != "per_booking") {
+				continue
+			}
+			if p.StripePriceID != "" && p.StripeMode == mode && p.StripeSyncError == "" {
+				continue
+			}
+			previous := p.StripePriceID
+			if err := syncPlanPrice(ctx, client, mode, p); err != nil {
+				p.StripeSyncError = err.Error()
+				slog.Warn("plan price auto-sync failed", "planId", p.ID, "error", err)
+				continue
+			}
+			retireStripePrice(ctx, client, previous)
+			if _, err := db.Collection("plans").Doc(p.ID).Set(ctx, *p); err != nil {
+				slog.Warn("plan price auto-sync persist failed", "planId", p.ID, "error", err)
+			}
+		}
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"plans": plans})
 }
 
@@ -275,8 +464,50 @@ func upsertPlan(w http.ResponseWriter, r *http.Request) {
 		req.CreatedAt = now
 	}
 
-	_, err = db.Collection("plans").Doc(req.ID).Set(ctx, req)
-	if err != nil {
+	ref := db.Collection("plans").Doc(req.ID)
+	var existing *Plan
+	if snap, err := ref.Get(ctx); err == nil {
+		var prev Plan
+		if snap.DataTo(&prev) == nil {
+			prev.ID = req.ID
+			applyPlanTierDefaults(snap, &prev)
+			existing = &prev
+		}
+	} else if status.Code(err) != codes.NotFound {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+
+	// The editor does not send the Stripe mirror fields. Carry them forward so
+	// saving a plan's copy or benefits never silently unpicks its live price.
+	if existing != nil {
+		if req.StripeProductID == "" {
+			req.StripeProductID = existing.StripeProductID
+		}
+		if req.StripePriceID == "" {
+			req.StripePriceID = existing.StripePriceID
+		}
+		if req.StripeMode == "" {
+			req.StripeMode = existing.StripeMode
+		}
+		if req.StripeSyncedAt == nil {
+			req.StripeSyncedAt = existing.StripeSyncedAt
+		}
+	}
+
+	var syncErr error
+	if client, mode := stripeFromEnv(); client != nil && planNeedsStripePrice(&req, existing, mode) {
+		if err := syncPlanPrice(ctx, client, mode, &req); err != nil {
+			syncErr = err
+			req.StripePriceID = ""
+			req.StripeSyncError = err.Error()
+			slog.Warn("plan price stripe sync failed", "planId", req.ID, "error", err)
+		} else if existing != nil {
+			retireStripePrice(ctx, client, existing.StripePriceID)
+		}
+	}
+
+	if _, err := ref.Set(ctx, req); err != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
@@ -291,7 +522,117 @@ func upsertPlan(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
+	if syncErr != nil {
+		httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_SYNC_FAILED",
+			"The plan was saved, but Stripe could not create the matching price, so checkout for this plan is disabled until it succeeds: "+syncErr.Error())
+		return
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, req)
+}
+
+// syncPlanPrices — POST /syncPlanPrices. Admin only. Re-mirrors every active,
+// purchasable plan whose local price does not match its Stripe Price. Plans
+// seeded before price sync existed (and plans whose sync previously failed)
+// are fixed by this, so the price in the console is the price at checkout.
+func syncPlanPrices(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !isAdmin(ctx) {
+		httpjson.WriteError(w, http.StatusForbidden, "NOT_ADMIN", "Admin claim required")
+		return
+	}
+	if !requirePost(w, r) {
+		return
+	}
+	client, mode := stripeFromEnv()
+	if client == nil {
+		httpjson.WriteError(w, http.StatusConflict, "STRIPE_NOT_CONFIGURED",
+			"Set STRIPE_SECRET_KEY on functions-core before syncing plan prices")
+		return
+	}
+	db, err := fsDB(ctx)
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", "firestore client unavailable")
+		return
+	}
+
+	docs, err := db.Collection("plans").Documents(ctx).GetAll()
+	if err != nil {
+		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+		return
+	}
+	synced, skipped, failed := 0, 0, 0
+	failures := map[string]string{}
+	for _, doc := range docs {
+		var plan Plan
+		if doc.DataTo(&plan) != nil {
+			continue
+		}
+		plan.ID = doc.Ref.ID
+		applyPlanTierDefaults(doc, &plan)
+		if !plan.Active || plan.PricePence <= 0 ||
+			(plan.BillingInterval != "month" && plan.BillingInterval != "per_booking") {
+			skipped++
+			continue
+		}
+		// Compare against the Stripe Price itself, not just the stored id: an
+		// id can point at an older amount after a failed sync.
+		needsSync := plan.StripePriceID == "" || plan.StripeMode != mode
+		if !needsSync {
+			var remote stripePrice
+			if err := client.call(ctx, http.MethodGet, "/prices/"+plan.StripePriceID, url.Values{}, &remote); err != nil {
+				needsSync = true
+			} else if remote.UnitAmount != plan.PricePence || remote.Currency != "gbp" {
+				needsSync = true
+			}
+		}
+		if !needsSync {
+			skipped++
+			continue
+		}
+		previous := plan.StripePriceID
+		if err := syncPlanPrice(ctx, client, mode, &plan); err != nil {
+			failed++
+			failures[plan.ID] = err.Error()
+			continue
+		}
+		retireStripePrice(ctx, client, previous)
+		if _, err := doc.Ref.Set(ctx, plan); err != nil {
+			failed++
+			failures[plan.ID] = err.Error()
+			continue
+		}
+		synced++
+	}
+
+	_ = audit.WriteAudit(ctx, db, audit.Entry{
+		Action:   "plans.sync_stripe",
+		ActorUID: auth.UID(ctx),
+		Metadata: map[string]any{"synced": synced, "skipped": skipped, "failed": failed, "mode": mode},
+	})
+	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+		"synced": synced, "skipped": skipped, "failed": failed, "failures": failures, "mode": mode,
+	})
+}
+
+// applyPlanTierDefaults fills tier fields that predate them. Plans seeded
+// before priorityRank/multiBranch existed have neither key, so without this
+// every plan would rank the same and Premium's multi-branch benefit would be
+// advertised but not granted. An explicit value written by an admin always
+// wins, including an intentional zero.
+func applyPlanTierDefaults(snap *firestore.DocumentSnapshot, p *Plan) {
+	data := snap.Data()
+	if _, ok := data["priorityRank"]; !ok {
+		switch p.ID {
+		case "standard":
+			p.PriorityRank = 1
+		case "premium":
+			p.PriorityRank = 2
+		}
+	}
+	if _, ok := data["multiBranch"]; !ok && p.ID == "premium" {
+		p.MultiBranch = true
+	}
 }
 
 // nurseryApprovalSatisfied treats an empty status as approved. Every nursery
@@ -302,7 +643,19 @@ func nurseryApprovalSatisfied(p Profile) bool {
 	return p.NurseryApprovalStatus == "" || p.NurseryApprovalStatus == NurseryApproved
 }
 
-const trialDuration = 14 * 24 * time.Hour
+// defaultTrialDays is the fallback when the admin has not set a trial length
+// on the trial plan. The plan's own trialDays value is authoritative.
+const defaultTrialDays = 14
+
+// trialDurationFor reads the trial length from the trial plan, so changing
+// "Trial days" in Settings → Plans changes the trial a nursery actually gets.
+func trialDurationFor(ctx context.Context, db *firestore.Client) time.Duration {
+	days := defaultTrialDays
+	if plan, err := findPlan(ctx, db, "trial"); err == nil && plan != nil && plan.TrialDays > 0 {
+		days = plan.TrialDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
 
 // ensureTrialSubscription returns the nursery's subscription, creating the
 // single free trial only once the nursery is approved and activated. It never
@@ -378,7 +731,8 @@ func ensureTrialSubscription(ctx context.Context, db *firestore.Client, nurseryI
 	}
 
 	start := *p.ActivationDate
-	end := start.Add(trialDuration)
+	duration := trialDurationFor(ctx, db)
+	end := start.Add(duration)
 	sub := NurserySubscription{
 		NurseryID:          nurseryID,
 		CompanyNumber:      p.CompanyNumber,
@@ -395,7 +749,8 @@ func ensureTrialSubscription(ctx context.Context, db *firestore.Client, nurseryI
 	if _, err := subRef.Set(ctx, sub); err != nil {
 		return nil, err
 	}
-	_ = notifyInApp(ctx, db, nurseryID, "trial_started", "Your 14-day free trial has started",
+	_ = notifyInApp(ctx, db, nurseryID, "trial_started",
+		fmt.Sprintf("Your %d-day free trial has started", int(duration.Hours()/24)),
 		fmt.Sprintf("Your trial runs until %s. Staffing hours are billed separately.", end.Format("2 Jan 2006")),
 		map[string]any{"trialEndDate": end.Format(time.RFC3339)})
 	return &sub, nil
@@ -461,10 +816,16 @@ func getNurserySubscription(w http.ResponseWriter, r *http.Request) {
 		isExpired = true
 	}
 
+	trialDays := defaultTrialDays
+	if plan, err := findPlan(ctx, db, "trial"); err == nil && plan != nil && plan.TrialDays > 0 {
+		trialDays = plan.TrialDays
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{
 		"subscription": sub,
 		"trial": map[string]any{
 			"daysRemaining": daysRemaining,
+			"trialDays":     trialDays,
 			"isExpired":     isExpired,
 			// Lets the client mirror the server's enforcement instead of
 			// hard-coding its own trial rule.
@@ -706,6 +1067,43 @@ func assignNurseryPlan(w http.ResponseWriter, r *http.Request) {
 		hasExisting = true
 	}
 
+	// A nursery already paying by card is billed by Stripe, not by this
+	// document. Move the Stripe subscription to the new monthly price first;
+	// a plan that would leave the card charging for something the console no
+	// longer shows is refused rather than silently double-billing.
+	cardSubID, cardCustomerID, cardPriceID := "", "", ""
+	if hasExisting {
+		cardSubID = existing.StripeSubscriptionID
+		cardCustomerID = existing.StripeCustomerID
+		cardPriceID = existing.StripePriceID
+	}
+	if cardSubID != "" {
+		if plan.BillingInterval != "month" {
+			httpjson.WriteError(w, http.StatusConflict, "ACTIVE_CARD_SUBSCRIPTION",
+				"This nursery pays by card. Cancel the card membership in the billing portal before assigning a non-monthly plan.")
+			return
+		}
+		client, mode := stripeFromEnv()
+		if client == nil {
+			httpjson.WriteError(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED",
+				"Stripe must be configured to change a card membership's plan")
+			return
+		}
+		if plan.StripePriceID == "" || plan.StripeMode != mode {
+			if err := syncPlanPrice(ctx, client, mode, plan); err != nil {
+				httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_SYNC_FAILED", err.Error())
+				return
+			}
+			_, _ = db.Collection("plans").Doc(plan.ID).Set(ctx, *plan)
+		}
+		if err := switchStripeSubscriptionPrice(ctx, client, cardSubID, plan.StripePriceID); err != nil {
+			httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_SYNC_FAILED",
+				"The plan was not changed because Stripe could not switch the subscription: "+err.Error())
+			return
+		}
+		cardPriceID = plan.StripePriceID
+	}
+
 	now := time.Now().UTC()
 	status := SubActive
 	paymentMethod := "none"
@@ -729,6 +1127,16 @@ func assignNurseryPlan(w http.ResponseWriter, r *http.Request) {
 		sub.CompanyNumber = existing.CompanyNumber
 		sub.TrialStartDate = existing.TrialStartDate
 		sub.TrialEndDate = existing.TrialEndDate
+		// Never orphan a live card relationship: losing these ids is what made
+		// "Manage billing" claim there was no card while Stripe kept charging.
+		sub.StripeCustomerID = cardCustomerID
+		sub.StripeSubscriptionID = cardSubID
+		sub.StripePriceID = cardPriceID
+		sub.LastPaymentAt = existing.LastPaymentAt
+		sub.LastPaymentPence = existing.LastPaymentPence
+		if cardSubID != "" {
+			sub.PaymentMethod = "stripe"
+		}
 	}
 
 	if plan.ID == "trial" {
@@ -738,7 +1146,7 @@ func assignNurseryPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		start := now
-		end := now.Add(trialDuration)
+		end := now.Add(trialDurationFor(ctx, db))
 		sub.Status = SubTrialing
 		sub.TrialStartDate = &start
 		sub.TrialEndDate = &end
@@ -939,7 +1347,7 @@ func createStaffingInvoices(ctx context.Context, db *firestore.Client, sendEmail
 			VATRate:        vatRate,
 			VATPence:       vatPence,
 			TotalPence:     total,
-			PaymentMethod:  "bank_transfer",
+			PaymentMethod:  invoicePaymentMethod(),
 			CreatedAt:      now,
 			UpdatedAt:      now,
 		}

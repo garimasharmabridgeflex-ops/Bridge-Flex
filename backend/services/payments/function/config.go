@@ -18,6 +18,9 @@ type planInfo struct {
 	PricePence      int64
 	BillingInterval string // "month", "per_booking", "none"
 	StripePriceID   string
+	// StripeMode is "test" or "live" for StripePriceID. Ids are scoped to one
+	// mode, so a test-mode price is ignored when the function runs a live key.
+	StripeMode string
 }
 
 // stripePriceIDFor maps a KFlex plan id to the Stripe Price it bills through.
@@ -59,6 +62,7 @@ func findPlan(ctx context.Context, db *firestore.Client, planID string) (*planIn
 				p.PricePence = int64(v)
 			}
 			p.StripePriceID, _ = data["stripePriceId"].(string)
+			p.StripeMode, _ = data["stripeMode"].(string)
 			return p, nil
 		}
 		if status.Code(err) != codes.NotFound {

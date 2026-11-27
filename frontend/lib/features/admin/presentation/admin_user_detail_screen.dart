@@ -177,7 +177,10 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
             _sectionHeader(context, 'Profile'),
             _InfoRow('Role', isNursery ? 'Nursery' : 'Staff'),
             if (profile.phone.isNotEmpty) _InfoRow('Phone', profile.phone),
-            if (profile.email.isNotEmpty) _InfoRow('Email', profile.email),
+            if (profile.email.isNotEmpty)
+              _InfoRow('Email', profile.email)
+            else if (profile.signInEmail.isNotEmpty)
+              _InfoRow('Email', profile.signInEmail),
             if (!isNursery) _InfoRow('DBS status', profile.dbsStatus.name),
             if (isNursery && profile.address.isNotEmpty) _InfoRow('Address', profile.address),
             if (isNursery && profile.postcode.isNotEmpty) _InfoRow('Postcode', profile.postcode),

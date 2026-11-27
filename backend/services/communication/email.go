@@ -103,7 +103,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
   <li style="margin:0 0 6px;">Complete your profile — the more complete it is, the better your matches.</li>
   <li style="margin:0 0 6px;">Upload your documents. Our team verifies them, usually within one working day.</li>
 </ul>
-%s`, styleH2, escape(name), styleParagraph, ctaButton("Open K Flex", data["appUrl"], "#2563EB"))
+%s`, styleH2, escape(name), styleParagraph, ctaButton("Open K Flex", appLink(data["appUrl"], "/home"), "#2563EB"))
 		bodyText = fmt.Sprintf("Welcome to K Flex, %s!\n\nYour account is created. Sign in to pick your account type, complete your profile and upload your documents.", name)
 
 	case TemplateShiftConfirmed:
@@ -111,7 +111,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "The nursery approved your application."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Shift confirmed</h2>
 <p style="%s">Hi %s, the nursery approved your application. The shift details — address, times and who to ask for — are in the app.</p>
-%s`, styleH2, styleParagraph, escape(name), ctaButton("View my shift", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), ctaButton("View my shift", appLink(data["appUrl"], "/home"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, your shift has been confirmed. Open the app to view details.", name)
 
 	case TemplateDocumentReviewed:
@@ -119,7 +119,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "A document you uploaded has been reviewed."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Document review update</h2>
 <p style="%s">Hi %s, a document you uploaded has been reviewed. %s</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["outcome"]), ctaButton("Check my documents", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["outcome"]), ctaButton("Check my documents", appLink(data["appUrl"], "/profile/dbs"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, a document you uploaded has been reviewed. %s", name, data["outcome"])
 
 	case TemplatePolicyNotice:
@@ -127,7 +127,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "We have updated our terms or policies."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Policy update</h2>
 <p style="%s">Hi %s, our terms and conditions or policies have been updated. You will be asked to accept the latest version in the app.</p>
-%s`, styleH2, styleParagraph, escape(name), ctaButton("Review the change", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), ctaButton("Review the change", appLink(data["appUrl"], "/home"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, our terms and conditions or policies have been updated.", name)
 
 	case TemplateNurseryApproved:
@@ -135,7 +135,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "Your 14-day free trial starts now."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Nursery approved</h2>
 <p style="%s">Hi %s, your nursery registration is approved and your 14-day free trial started on <strong>%s</strong>. You can post shifts and book practitioners now.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["trialStart"]), ctaButton("Post your first shift", data["appUrl"], "#059669"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["trialStart"]), ctaButton("Post your first shift", appLink(data["appUrl"], "/home"), "#059669"))
 		bodyText = fmt.Sprintf("Hi %s, your nursery registration is approved and your 14-day free trial started on %s.", name, data["trialStart"])
 
 	case TemplateNurseryRejected:
@@ -144,7 +144,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Registration needs attention</h2>
 <p style="%s">Hi %s, your nursery registration needs more information before it can be approved.</p>
 <blockquote style="%s">%s</blockquote>
-%s`, styleH2, styleParagraph, escape(name), styleQuote, escape(data["reason"]), ctaButton("Update my registration", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), styleQuote, escape(data["reason"]), ctaButton("Update my registration", appLink(data["appUrl"], "/profile"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, your nursery registration needs more information: %s", name, data["reason"])
 
 	case TemplateVettingApproved:
@@ -152,7 +152,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "You are verified — DBS checked by K Flex."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Verified — DBS Checked by K Flex</h2>
 <p style="%s">Hi %s, your identity and DBS checks are complete. You can apply for shifts now.</p>
-%s`, styleH2, styleParagraph, escape(name), ctaButton("Browse open shifts", data["appUrl"], "#059669"))
+%s`, styleH2, styleParagraph, escape(name), ctaButton("Browse open shifts", appLink(data["appUrl"], "/home"), "#059669"))
 		bodyText = fmt.Sprintf("Hi %s, your identity and DBS checks are complete. You can apply for shifts now.", name)
 
 	case TemplateVettingRejected:
@@ -161,20 +161,21 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Verification needs attention</h2>
 <p style="%s">Hi %s, we need more information before your verification can be completed.</p>
 <blockquote style="%s">%s</blockquote>
-%s`, styleH2, styleParagraph, escape(name), styleQuote, escape(data["reason"]), ctaButton("Open my verification", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), styleQuote, escape(data["reason"]), ctaButton("Open my verification", appLink(data["appUrl"], "/profile"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, we need more information: %s", name, data["reason"])
 
 	case TemplateInvoiceGenerated:
 		subject = fmt.Sprintf("Invoice %s from K Flex", data["invoiceNumber"])
 		preheader = fmt.Sprintf("%s is due on %s.", data["total"], data["dueDate"])
-		// The card page only exists when the charge was mirrored into Stripe.
-		// Saying nothing in the other case left a nursery holding an invoice
-		// with no way to pay it — so the fallback states the reference and says
-		// a card link follows (RunStripeSync backfills it and the console can
-		// re-send).
-		payHTML := fmt.Sprintf(`<p style="%s">A card payment link will follow in a separate email. If you pay by bank transfer, quote <strong>%s</strong> as the reference.</p>`,
+		// The card page only exists once the charge has been mirrored into
+		// Stripe. The fallback used to promise "a card payment link will follow
+		// in a separate email" — a second email that nothing ever sent, because
+		// the mirror was failing on every invoice. State the transfer route
+		// instead, and let the invoice button below take the reader to the
+		// invoice, where the card button appears as soon as the mirror lands.
+		payHTML := fmt.Sprintf(`<p style="%s">Pay by bank transfer and quote <strong>%s</strong> as the reference. You can also open the invoice in the app to check its status.</p>`,
 			styleParagraph, escape(data["invoiceNumber"]))
-		payText := fmt.Sprintf("\nA card payment link will follow. If you pay by bank transfer, quote %s as the reference.", data["invoiceNumber"])
+		payText := fmt.Sprintf("\nPay by bank transfer and quote %s as the reference.", data["invoiceNumber"])
 		if payURL := strings.TrimSpace(data["payUrl"]); payURL != "" {
 			payHTML = ctaButton("View and pay invoice", payURL, "#059669")
 			payText = "\nView and pay by card: " + payURL
@@ -186,7 +187,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		tableHTML := invoiceLineTable(data["total"], lineItems)
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">New invoice</h2>
 <p style="%s">Hi %s, invoice <strong>%s</strong> for <strong>%s</strong> has been generated. Staffing charges (and any membership charge) are itemised below.</p>
-%s%s%s%s`, styleH2, styleParagraph, escape(name), escape(data["invoiceNumber"]), escape(data["total"]), dueLine, tableHTML, payHTML, ctaButton("Open my invoices", data["appUrl"], "#2563EB"))
+%s%s%s%s`, styleH2, styleParagraph, escape(name), escape(data["invoiceNumber"]), escape(data["total"]), dueLine, tableHTML, payHTML, ctaButton("Open my invoices", appLink(data["appUrl"], "/billing/invoices"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, invoice %s for %s has been generated.%s%s", name, data["invoiceNumber"], data["total"], invoiceLineText(data["total"], lineItems), payText)
 
 	case TemplatePaymentReceived:
@@ -194,7 +195,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "Thank you — your account is up to date."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Payment received</h2>
 <p style="%s">Hi %s, we have received your payment of <strong>%s</strong> for invoice <strong>%s</strong>. Thank you — your account is up to date.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["total"]), escape(data["invoiceNumber"]), ctaButton("Open my invoices", data["appUrl"], "#059669"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["total"]), escape(data["invoiceNumber"]), ctaButton("Open my invoices", appLink(data["appUrl"], "/billing/invoices"), "#059669"))
 		bodyText = fmt.Sprintf("Hi %s, we have received your payment of %s for invoice %s. Thank you.", name, data["total"], data["invoiceNumber"])
 
 	case TemplateTimesheetApproved:
@@ -202,7 +203,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "Your hours have been approved for payroll."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Timesheet approved</h2>
 <p style="%s">Hi %s, your timesheet for <strong>%s</strong> was approved. %s hours will be included in the next payroll run.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["shiftTitle"]), escape(data["hours"]), ctaButton("View my earnings", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["shiftTitle"]), escape(data["hours"]), ctaButton("View my earnings", appLink(data["appUrl"], "/earnings"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, your timesheet for %s was approved. %s hours will be included in the next payroll run.",
 			name, data["shiftTitle"], data["hours"])
 
@@ -212,7 +213,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Timesheet needs a correction</h2>
 <p style="%s">Hi %s, the nursery asked for a change to your timesheet for <strong>%s</strong>.</p>
 <blockquote style="%s">%s</blockquote>
-%s`, styleH2, styleParagraph, escape(name), escape(data["shiftTitle"]), styleQuote, escape(data["note"]), ctaButton("Open my timesheets", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["shiftTitle"]), styleQuote, escape(data["note"]), ctaButton("Open my timesheets", appLink(data["appUrl"], "/earnings"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, the nursery asked for a change to your timesheet for %s: %s", name, data["shiftTitle"], data["note"])
 
 	case TemplatePayslipPaid:
@@ -220,7 +221,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = fmt.Sprintf("%s has been paid.", data["amount"])
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">You have been paid</h2>
 <p style="%s">Hi %s, payroll for <strong>%s</strong> has been paid. Your payslip shows <strong>%s</strong> gross.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["periodLabel"]), escape(data["amount"]), ctaButton("View my payslips", data["appUrl"], "#059669"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["periodLabel"]), escape(data["amount"]), ctaButton("View my payslips", appLink(data["appUrl"], "/earnings"), "#059669"))
 		bodyText = fmt.Sprintf("Hi %s, payroll for %s has been paid. Your payslip shows %s gross.", name, data["periodLabel"], data["amount"])
 
 	case TemplateAccountDeleted:
@@ -245,7 +246,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = fmt.Sprintf("Your nursery is now on %s.", data["planName"])
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Membership updated</h2>
 <p style="%s">Hi %s, your nursery is now on <strong>%s</strong>. No payment has been taken in the app — settlement is by invoice.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["planName"]), ctaButton("View my membership", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["planName"]), ctaButton("View my membership", appLink(data["appUrl"], "/billing/subscriptions"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, your nursery is now on %s. No payment has been taken in the app.", name, data["planName"])
 
 	case TemplateTrialEnding:
@@ -253,7 +254,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		preheader = "Choose a plan to keep posting shifts."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Your trial is ending</h2>
 <p style="%s">Hi %s, your 14-day free trial ends on <strong>%s</strong>. Choose a membership plan in the app to keep posting shifts after that. You will not be charged automatically.</p>
-%s`, styleH2, styleParagraph, escape(name), escape(data["trialEndDate"]), ctaButton("Choose a plan", data["appUrl"], "#2563EB"))
+%s`, styleH2, styleParagraph, escape(name), escape(data["trialEndDate"]), ctaButton("Choose a plan", appLink(data["appUrl"], "/billing/subscriptions"), "#2563EB"))
 		bodyText = fmt.Sprintf("Hi %s, your 14-day free trial ends on %s. Choose a plan in the app to continue — you will not be charged automatically.",
 			name, data["trialEndDate"])
 
@@ -339,6 +340,19 @@ func invoiceLineText(total string, items []EmailLineItem) string {
 }
 
 // ctaButton renders the single, unambiguous action an email is asking for.
+// appLink builds a link into a specific screen of the app. The base is the
+// hosting origin, which the Android build registers as a verified App Link, so
+// tapping the button in an email opens the app on that screen instead of
+// dumping the reader on the marketing page — and falls back to that page (with
+// a download button) when the app is not installed.
+func appLink(base, path string) string {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return ""
+	}
+	return strings.TrimRight(base, "/") + path
+}
+
 func ctaButton(label, url, colour string) string {
 	url = strings.TrimSpace(url)
 	if strings.TrimSpace(label) == "" || !safeEmailURL(url) {

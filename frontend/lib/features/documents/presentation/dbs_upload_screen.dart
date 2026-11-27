@@ -8,7 +8,6 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/providers.dart';
-import '../../../core/live/live_refresh.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/photo_source_sheet.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -16,9 +15,9 @@ import '../../profile/domain/profile.dart';
 import '../domain/document_status.dart';
 
 final documentStatusProvider = FutureProvider.autoDispose((ref) {
-  // Rides the live heartbeat: an admin approving the certificate (or asking
-  // for more information) reaches the practitioner without a re-login.
-  ref.watch(liveTickProvider);
+  // The checklist itself is the live [myDocumentsProvider] stream; this HTTP
+  // copy exists for the summary that does not stream, so it only needs to
+  // reload when something is uploaded (the flow invalidates it afterwards).
   return ref.watch(documentsRepositoryProvider).fetchStatus();
 });
 

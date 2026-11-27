@@ -4,7 +4,6 @@
     "public": "public",
     "ignore": [
       "firebase.json",
-      "**/.*",
       "**/node_modules/**"
     ],
     "rewrites": [
@@ -945,6 +944,70 @@
       {
         "source": "/admin/**",
         "destination": "/admin/index.html"
+      },
+      {
+        "source": "/invoices",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/membership",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/billing/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/earnings",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/payslips",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/timesheets",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/documents",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/notifications",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/chats",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/chats/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/shifts/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/training/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/home",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/profile",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/profile/**",
+        "destination": "/index.html"
+      },
+      {
+        "source": "/settings/**",
+        "destination": "/index.html"
       }
     ]
   },

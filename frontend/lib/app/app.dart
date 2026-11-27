@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/analytics/analytics_service.dart';
+import '../core/deep_links/app_links.dart';
 import '../core/live/live_refresh.dart';
 import '../core/notifications/fcm_service.dart';
 import 'providers.dart';
@@ -18,6 +19,42 @@ class KFlexApp extends ConsumerStatefulWidget {
 class _KFlexAppState extends ConsumerState<KFlexApp> {
   bool _fcmInitialized = false;
 
+  /// A link tapped in an email that opened (or woke) the app.
+  final _pendingLink = PendingAppLink();
+  late final AppLinkListener _appLinks;
+
+  @override
+  void initState() {
+    super.initState();
+    _appLinks = AppLinkListener(
+      onLink: (uri) {
+        _pendingLink.remember(uri);
+        _openPendingLink();
+      },
+    );
+    _appLinks.start();
+  }
+
+  @override
+  void dispose() {
+    _appLinks.dispose();
+    super.dispose();
+  }
+
+  /// Navigates to the screen an email link pointed at, but only once there is
+  /// a signed-in user: before that the router is busy with the auth/onboarding
+  /// redirect and a `go()` would be overruled (or lose the destination).
+  void _openPendingLink() {
+    if (!_pendingLink.hasLink) return;
+    if (ref.read(authStateProvider).valueOrNull == null) return;
+    final route = _pendingLink.take();
+    if (route == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(routerProvider).go(route);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
@@ -32,6 +69,8 @@ class _KFlexAppState extends ConsumerState<KFlexApp> {
         _fcmInitialized = false;
         ref.read(fcmServiceProvider).unregister();
       }
+      // A link that arrived before sign-in was resolved is opened now.
+      if (user != null) _openPendingLink();
       // Ties Analytics events (including automatic screen_view logging via
       // analyticsObserverProvider) to a user ID so "active users" reflects
       // real signed-in accounts, not just anonymous sessions.

@@ -155,27 +155,6 @@
       font-size: 12px;
       color: var(--text-muted);
     }
-    .abi-links {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed rgba(255,255,255,0.08);
-      font-size: 11.5px;
-      color: var(--text-muted);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .abi-links a {
-      color: #8E9BFF;
-      text-decoration: none;
-      font-weight: 600;
-    }
-    .abi-links a:hover {
-      text-decoration: underline;
-    }
-
     /* ── Install note ─────────────────────────────────────────────────── */
     .note {
       display: flex;
@@ -262,24 +241,16 @@
         </div>
         <div>
           <div class="card-title">Android</div>
-          <div class="card-sub">Direct download · Android 8.0+</div>
+          <div class="card-sub">Direct download · works on all Android phones</div>
         </div>
       </div>
-      <a href="/app-arm64-v8a-release.apk" class="btn btn-primary" download id="android-download-link">
+      <a href="/app-release.apk?v=1.7.7-18" class="btn btn-primary" download id="android-download-link">
         <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
         Download Android APK
       </a>
       <div class="meta-row">
-        <span>Standard build: arm64-v8a (~20 MB)</span>
-        <span style="color: var(--mint); font-weight: 600;">Smallest size</span>
-      </div>
-      <div class="abi-links">
-        <span>Other architectures:</span>
-        <a href="/app-armeabi-v7a-release.apk" download>32-bit ARM (armeabi-v7a)</a>
-        <span>·</span>
-        <a href="/app-x86_64-release.apk" download>x86_64</a>
-        <span>·</span>
-        <a href="/app-release.apk" download>Universal</a>
+        <span>One build for every Android phone — no need to pick a version</span>
+        <span style="color: var(--mint); font-weight: 600;">Android 8.0+</span>
       </div>
     </div>
 

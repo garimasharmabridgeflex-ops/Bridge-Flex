@@ -28,55 +28,34 @@ class ApiClient {
     ApiFunction fn, {
     Map<String, dynamic> body = const {},
   }) async {
-    return _withRetry(fn, body, _doPost);
+    return _withRetry(() => _doPost(fn, body: body));
   }
 
+  /// Runs [request] once, then — only for a 401 — forces Firebase to mint a
+  /// fresh ID token and runs it exactly once more, returning *that* response.
+  /// The old version refreshed the token inside a helper that also performed
+  /// its own POST and threw the result away, so the caller's retry was really
+  /// a third request made with the same stale token. forceRefresh is what
+  /// actually refreshes: the non-forced call hands back the cached token.
   Future<Map<String, dynamic>> _withRetry(
-    ApiFunction fn,
-    Map<String, dynamic> body,
-    Future Function(ApiFunction, {Map<String, dynamic> body}) doPost,
+    Future<Map<String, dynamic>> Function() request,
   ) async {
-    // First attempt: try the original POST
     try {
-      return await doPost(fn, body: body);
+      return await request();
     } on ApiException catch (e) {
-      // If 401 on first attempt, refresh token and retry once
-      if (e.statusCode == 401) {
-        await _refreshAndRetry(fn, body);
-        // Second attempt: retry with fresh token
-        return await doPost(fn, body: body);
+      if (e.statusCode != 401) rethrow;
+      final user = _auth.currentUser;
+      if (user == null) rethrow;
+      try {
+        await user.getIdToken(true).timeout(_tokenTimeout);
+      } catch (_) {
+        // Refresh failed (offline, revoked session). Surface the original
+        // 401 rather than a misleading token error — the caller's next
+        // action will sign the user out if the session really is gone.
+        throw e;
       }
-      // Non-401 error: rethrow immediately
-      rethrow;
+      return request();
     }
-  }
-
-  Future<Map<String, dynamic>> _refreshAndRetry(
-    ApiFunction fn,
-    Map<String, dynamic> body,
-  ) async {
-    // Force a fresh IdToken which triggers Firebase Auth to refresh
-    // the session cookie / re-authenticate if the user is still signed in.
-    try {
-      await _auth.currentUser?.getIdToken(false); // non-cached refresh
-    } catch (_) {
-      // If the user is truly signed out, the next post will fail with auth error
-    }
-    // Small window to let the token refresh propagate
-    await Future.delayed(const Duration(milliseconds: 300));
-    // Retry the original POST with a fresh token
-    final token = await _auth.currentUser?.getIdToken().timeout(_tokenTimeout);
-    final response = await _http
-        .post(
-          Env.functionUri(fn),
-          headers: {
-            'Content-Type': 'application/json',
-            if (token != null) 'Authorization': 'Bearer $token',
-          },
-          body: jsonEncode(body),
-        )
-        .timeout(_requestTimeout);
-    return _decode(response);
   }
 
   Future<Map<String, dynamic>> _doPost(
@@ -102,6 +81,13 @@ class ApiClient {
   /// method check server-side (any verb works), so POST-with-query-string
   /// keeps this client's header/auth handling uniform.
   Future<Map<String, dynamic>> postWithQuery(
+    ApiFunction fn, {
+    Map<String, String> query = const {},
+  }) async {
+    return _withRetry(() => _doPostQuery(fn, query: query));
+  }
+
+  Future<Map<String, dynamic>> _doPostQuery(
     ApiFunction fn, {
     Map<String, String> query = const {},
   }) async {

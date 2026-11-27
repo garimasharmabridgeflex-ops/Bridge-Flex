@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/providers.dart';
+import '../../app/router.dart';
 
 // ─── Background handler (top-level, not in a class) ─────────────────────────
 
@@ -22,6 +25,35 @@ final foregroundMessageProvider = StreamProvider<RemoteMessage?>((ref) {
   return FirebaseMessaging.onMessage;
 });
 
+// ─── Tapping a notification ──────────────────────────────────────────────────
+
+/// Routes a notification tap exactly the way the notifications list does: an
+/// app route (`/shifts/abc`) is pushed on the router, an `https://` link is
+/// handed to the browser, and a payload carrying only a shiftId falls back to
+/// the shift detail screen.
+///
+/// The backend has put a `link` in the push payload since the admin composer
+/// gained a Link field, but nothing consumed it: a tap on a push dismissed the
+/// banner and went nowhere. This is that missing end of the wire.
+/// Takes the router rather than a Ref so both a Provider's `Ref` and a
+/// ConsumerState's `WidgetRef` can call it.
+Future<void> openNotificationTarget(GoRouter router, Map<String, dynamic> data) async {
+  final link = (data['link'] as String?)?.trim() ?? '';
+  final shiftId = (data['shiftId'] as String?)?.trim() ?? '';
+  final target = link.isNotEmpty
+      ? link
+      : (shiftId.isNotEmpty ? '/shifts/$shiftId' : '');
+  if (target.isEmpty) return;
+
+  if (target.startsWith('/')) {
+    router.push(target);
+    return;
+  }
+  final uri = Uri.tryParse(target);
+  if (uri == null || !uri.hasScheme) return;
+  await launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
 // ─── Service ─────────────────────────────────────────────────────────────────
 
 class FcmService {
@@ -33,6 +65,9 @@ class FcmService {
   /// Set via `--dart-define=SKIP_FCM=true` to skip notification permission
   /// requests during integration tests / automated demo recordings.
   static const _skipFcm = bool.fromEnvironment('SKIP_FCM');
+
+  bool _tapsWired = false;
+  bool _initialHandled = false;
 
   Future<void> init() async {
     if (_skipFcm) {
@@ -64,6 +99,25 @@ class FcmService {
 
       // 4. Re-register whenever the token rotates.
       messaging.onTokenRefresh.listen(_register);
+
+      // 5. Wire up taps. onMessageOpenedApp is the notification opened from
+      // the tray while the app is alive; getInitialMessage is the one that
+      // launched it from a terminated state. Guarded so a second init after
+      // sign-out/sign-in does not stack duplicate listeners or re-route the
+      // launch message every time.
+      if (!_tapsWired) {
+        _tapsWired = true;
+        FirebaseMessaging.onMessageOpenedApp.listen((message) {
+          openNotificationTarget(_ref.read(routerProvider), message.data);
+        });
+      }
+      if (!_initialHandled) {
+        _initialHandled = true;
+        final initial = await messaging.getInitialMessage();
+        if (initial != null) {
+          await openNotificationTarget(_ref.read(routerProvider), initial.data);
+        }
+      }
     } catch (e) {
       // Local dev / emulator fallback: Google Play Services requires a real
       // production FCM API key in google-services.json to fetch native FCM tokens.
@@ -176,6 +230,13 @@ class _InAppNotificationOverlayState
                   child: _NotificationBanner(
                     message: _current!,
                     onDismiss: _dismiss,
+                    onOpen: () {
+                      final message = _current;
+                      _dismiss();
+                      if (message != null) {
+                        openNotificationTarget(ref.read(routerProvider), message.data);
+                      }
+                    },
                   ),
                 ),
               ),
@@ -192,10 +253,15 @@ class _NotificationBanner extends StatelessWidget {
   const _NotificationBanner({
     required this.message,
     required this.onDismiss,
+    required this.onOpen,
   });
 
   final RemoteMessage message;
   final VoidCallback onDismiss;
+
+  /// Tapping the banner goes to the thing the notification is about. Before
+  /// this, tapping it only made it disappear.
+  final VoidCallback onOpen;
 
   IconData get _icon {
     final type = message.data['type'] as String? ?? '';
@@ -223,7 +289,7 @@ class _NotificationBanner extends StatelessWidget {
         shadowColor: Colors.black26,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: onDismiss,
+          onTap: onOpen,
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),

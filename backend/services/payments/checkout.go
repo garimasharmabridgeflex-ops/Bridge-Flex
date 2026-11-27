@@ -3,6 +3,7 @@ package function
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -149,13 +150,13 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 		}
 	}
 
+	email := ""
+	name := ""
+	if pSnap, err := db.Collection("profiles").Doc(uid).Get(ctx); err == nil {
+		email, _ = pSnap.Data()["email"].(string)
+		name, _ = pSnap.Data()["name"].(string)
+	}
 	if customerID == "" {
-		email := ""
-		name := ""
-		if pSnap, err := db.Collection("profiles").Doc(uid).Get(ctx); err == nil {
-			email, _ = pSnap.Data()["email"].(string)
-			name, _ = pSnap.Data()["name"].(string)
-		}
 		params := url.Values{}
 		if email != "" {
 			params.Set("email", email)
@@ -179,6 +180,12 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 	mode := "subscription"
 	if plan.BillingInterval == "per_booking" {
 		mode = "payment"
+	}
+	if mode == "subscription" {
+		customerID, err = ensureSubscriptionCustomer(ctx, db, client, uid, customerID, email, name)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	params := url.Values{}
@@ -212,6 +219,48 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 		Mode:      session.Mode,
 		PlanID:    plan.ID,
 	}, nil
+}
+
+// ensureSubscriptionCustomer returns a Stripe customer the GBP membership can
+// be billed to.
+//
+// A customer with no default currency yet accepts a subscription in any
+// currency (Stripe then adopts that currency), which is the normal path. A
+// customer that already carries another default currency — Stripe locks the
+// default the first time something bills the customer — cannot be given a GBP
+// subscription: Stripe answers "You cannot combine currencies on a single
+// customer", and the API has no way to change a customer's currency.
+//
+// For those, a second customer is Stripe's supported answer (one customer per
+// currency). The old customer keeps the invoices already issued to it — those
+// links stay payable — and the membership moves to the new one. The new id is
+// stored on subscriptions/{uid}, which is where every other path reads it.
+func ensureSubscriptionCustomer(ctx context.Context, db *firestore.Client, client *stripeClient, uid, customerID, email, name string) (string, error) {
+	var cust stripeCustomer
+	if err := client.get(ctx, "/customers/"+customerID, nil, &cust); err != nil {
+		return "", fmt.Errorf("look up Stripe customer %s: %w", customerID, err)
+	}
+	if cust.Currency == "" || cust.Currency == "gbp" {
+		return customerID, nil
+	}
+
+	params := url.Values{}
+	if email != "" {
+		params.Set("email", email)
+	}
+	params.Set("description", strings.TrimSpace("KFlex nursery "+name))
+	params.Set("metadata[nurseryId]", uid)
+	var fresh stripeCustomer
+	if err := client.post(ctx, "/customers", params, &fresh); err != nil {
+		return "", err
+	}
+	if _, err := db.Collection("subscriptions").Doc(uid).Set(ctx, map[string]any{
+		"stripeCustomerId": fresh.ID,
+		"updatedAt":        time.Now().UTC(),
+	}, firestore.MergeAll); err != nil {
+		return "", err
+	}
+	return fresh.ID, nil
 }
 
 // switchExistingSubscription retunes a live subscription's price in place.

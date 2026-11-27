@@ -29,7 +29,7 @@ const maxEmailTargets = 500
 
 type sendAdminEmailRequest struct {
 	UID          string `json:"uid,omitempty"`
-	Role         string `json:"role,omitempty"`        // "nursery" | "staff" | "all"
+	Role         string `json:"role,omitempty"`         // "nursery" | "staff" | "all"
 	TemplateSlug string `json:"templateSlug,omitempty"` // saved template to send
 	Subject      string `json:"subject,omitempty"`
 	BodyMarkdown string `json:"bodyMarkdown,omitempty"`
@@ -115,19 +115,17 @@ func sendAdminEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	queued := 0
+	batch := make([]any, 0, len(recipients))
 	noAddress := 0
 	for _, rcpt := range recipients {
 		if rcpt.Email == "" {
 			noAddress++
 			continue
 		}
-		err := publishCustomEmail(ctx, rcpt.Email, rcpt.Name, req.Subject, personalise(req.BodyMarkdown, rcpt.Name),
-			req.CTALabel, req.CTAURL, req.Essential)
-		if err == nil {
-			queued++
-		}
+		batch = append(batch, newCustomEmailMessage(rcpt.Email, rcpt.Name, req.Subject,
+			personalise(req.BodyMarkdown, rcpt.Name), req.CTALabel, req.CTAURL, req.Essential))
 	}
+	queued, _ := publishMany(ctx, topicSendEmail, batch)
 
 	if req.SendCopy {
 		if email := adminEmail(ctx, db); email != "" {
@@ -140,13 +138,13 @@ func sendAdminEmail(w http.ResponseWriter, r *http.Request) {
 		ActorUID:  auth.UID(ctx),
 		TargetUID: req.UID,
 		Metadata: map[string]any{
-			"subject":    req.Subject,
-			"role":       req.Role,
-			"template":   req.TemplateSlug,
-			"targeted":   len(recipients),
-			"queued":     queued,
-			"noAddress":  noAddress,
-			"essential":  req.Essential,
+			"subject":     req.Subject,
+			"role":        req.Role,
+			"template":    req.TemplateSlug,
+			"targeted":    len(recipients),
+			"queued":      queued,
+			"noAddress":   noAddress,
+			"essential":   req.Essential,
 			"deliveredAt": time.Now().UTC(),
 		},
 	})
@@ -179,6 +177,12 @@ func resolveEmailRecipients(ctx context.Context, db *firestore.Client, uid, role
 		if snap, err := db.Collection("profiles").Doc(uid).Get(ctx); err == nil {
 			data := snap.Data()
 			out[0].Email, _ = data["email"].(string)
+			// signInEmail is the address the account registered with. Profiles
+			// created by the app always have it, so a single-account send does
+			// not need the whole Auth listing.
+			if out[0].Email == "" {
+				out[0].Email, _ = data["signInEmail"].(string)
+			}
 			out[0].Name, _ = data["name"].(string)
 		}
 		if out[0].Email == "" {
@@ -215,6 +219,9 @@ func resolveEmailRecipients(ctx context.Context, db *firestore.Client, uid, role
 	for _, doc := range docs {
 		data := doc.Data()
 		email, _ := data["email"].(string)
+		if email == "" {
+			email, _ = data["signInEmail"].(string)
+		}
 		name, _ := data["name"].(string)
 		out = append(out, emailRecipient{UID: doc.Ref.ID, Email: email, Name: name})
 		if email == "" {
@@ -262,6 +269,28 @@ type authEmailRecord struct {
 // person signs in with is never missing and never changes without them
 // signing in again — which is exactly why the console shows it as the default
 // contact address even when the profile never captured one.
+// authEmailForUID reads one account's sign-in email. Unlike authUserIndex it
+// does not list the whole user base, so it is cheap enough to call while
+// serving a single profile.
+func authEmailForUID(ctx context.Context, uid string) string {
+	if uid == "" {
+		return ""
+	}
+	app, err := adminApp(ctx)
+	if err != nil {
+		return ""
+	}
+	client, err := app.Auth(ctx)
+	if err != nil {
+		return ""
+	}
+	user, err := client.GetUser(ctx, uid)
+	if err != nil || user == nil {
+		return ""
+	}
+	return strings.TrimSpace(user.Email)
+}
+
 func authUserIndex(ctx context.Context) (map[string]*firebaseauth.ExportedUserRecord, error) {
 	app, err := adminApp(ctx)
 	if err != nil {
@@ -295,21 +324,26 @@ func publishCustomEmail(ctx context.Context, toEmail, name, subject, bodyMarkdow
 	if toEmail == "" {
 		return fmt.Errorf("no recipient address")
 	}
-	msg := emailMessage{
+	return publish(ctx, topicSendEmail, newCustomEmailMessage(toEmail, name, subject, bodyMarkdown, ctaLabel, ctaURL, essential))
+}
+
+// newCustomEmailMessage builds the queued payload without publishing it, so a
+// broadcast can hand a whole batch to publishMany().
+func newCustomEmailMessage(toEmail, name, subject, bodyMarkdown, ctaLabel, ctaURL string, essential bool) emailMessage {
+	return emailMessage{
 		EventID:  fmt.Sprintf("custom-%s-%d", slugify(toEmail), time.Now().UnixNano()),
-		ToEmail:  toEmail,
+		ToEmail:  strings.TrimSpace(toEmail),
 		Template: "custom",
 		TemplateData: map[string]string{
-			"name":       displayName(name),
-			"subject":    subject,
-			"body":       bodyMarkdown,
-			"ctaLabel":   ctaLabel,
-			"ctaUrl":     ctaURL,
-			"appUrl":     appHomeURL,
+			"name":     displayName(name),
+			"subject":  subject,
+			"body":     bodyMarkdown,
+			"ctaLabel": ctaLabel,
+			"ctaUrl":   ctaURL,
+			"appUrl":   appHomeURL,
 		},
 		IsEssential: essential,
 	}
-	return publish(ctx, topicSendEmail, msg)
 }
 
 // personalise fills the two placeholders the console documents. Anything the
@@ -324,6 +358,9 @@ func personalise(body, name string) string {
 	body = strings.ReplaceAll(body, "{{name}}", displayName(name))
 	body = strings.ReplaceAll(body, "{{first_name}}", first)
 	body = strings.ReplaceAll(body, "{{firstname}}", first)
+	// {{appUrl}} is offered by both composers and resolves to the install page,
+	// so the same body reads correctly in an email and in a push.
+	body = strings.ReplaceAll(body, "{{appUrl}}", appHomeURL)
 	return body
 }
 

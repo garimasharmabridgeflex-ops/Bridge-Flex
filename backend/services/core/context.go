@@ -35,8 +35,8 @@ const (
 	// Applications are a separate event from bookings: shift-applied only
 	// tells the nursery someone is waiting, while shift-booked (published on
 	// approval) is what opens the chat session.
-	topicShiftApplied = "shift-applied"
-	topicShiftDecided = "shift-application-decided"
+	topicShiftApplied    = "shift-applied"
+	topicShiftDecided    = "shift-application-decided"
 	topicNurseryApproved = "nursery-approved"
 	topicNurseryRejected = "nursery-rejected"
 )
@@ -154,4 +154,48 @@ func publish(ctx context.Context, topicID string, payload any) error {
 	result := pub.Publish(ctx, &pubsub.Message{Data: data})
 	_, err = result.Get(ctx)
 	return err
+}
+
+// publishMany queues a batch over one publisher. A broadcast used to call
+// publish() per recipient, and each call made a fresh topic-admin request and
+// built/tore down its own publisher — for a few hundred recipients that is
+// hundreds of round-trips and the console's send button sat spinning long
+// after the work was done. Here the topic is ensured once and the client's
+// own batching does the fan-out. Failures are counted rather than aborting
+// the batch, matching the per-recipient best-effort contract of broadcasts.
+func publishMany(ctx context.Context, topicID string, payloads []any) (int, error) {
+	if len(payloads) == 0 {
+		return 0, nil
+	}
+	if err := ensureTopic(ctx, topicID); err != nil {
+		return 0, err
+	}
+	client, err := pubsubDB(ctx)
+	if err != nil {
+		return 0, err
+	}
+	pub := client.Publisher(topicID)
+	defer pub.Stop()
+
+	results := make([]*pubsub.PublishResult, 0, len(payloads))
+	for _, payload := range payloads {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return 0, err
+		}
+		results = append(results, pub.Publish(ctx, &pubsub.Message{Data: data}))
+	}
+
+	sent := 0
+	var firstErr error
+	for _, result := range results {
+		if _, err := result.Get(ctx); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		sent++
+	}
+	return sent, firstErr
 }

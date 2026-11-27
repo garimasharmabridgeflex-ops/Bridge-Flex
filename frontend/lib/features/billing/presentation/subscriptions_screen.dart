@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../shared/widgets/shimmer_box.dart';
 import '../../profile/domain/profile.dart';
 import '../domain/billing_models.dart';
 import 'nursery_subscription_card.dart';
@@ -179,17 +180,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             // ── Current Membership Status Banner ───────────────────────────
             if (isNursery) ...[
               subAsync?.when(skipLoadingOnRefresh: true,
-                    loading: () => Container(
-                      height: 120,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF1B2A4A)),
-                      ),
-                    ),
+                    loading: () => const _StatusCardSkeleton(),
                     error: (e, _) => _StatusCard(
                       title: 'Nursery Subscription',
                       subtitle: 'Active 14-day free trial on approved registration',
@@ -396,6 +387,49 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Same footprint as a loaded status card, so arriving data does not shove
+/// the plan list down the page.
+class _StatusCardSkeleton extends StatelessWidget {
+  const _StatusCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: const [
+          Row(
+            children: [
+              ShimmerBox(height: 36, width: 36, radius: 10),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ShimmerBox(height: 14, width: 180),
+                    SizedBox(height: 6),
+                    ShimmerBox(height: 11, width: 120),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 14),
+          ShimmerBox(height: 11),
+          SizedBox(height: 6),
+          ShimmerBox(height: 11, width: 220),
+        ],
       ),
     );
   }

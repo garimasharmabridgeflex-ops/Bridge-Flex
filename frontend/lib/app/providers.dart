@@ -25,6 +25,47 @@ import 'firestore_provider.dart';
 final firebaseAuthProvider = Provider<FirebaseAuth>((ref) => FirebaseAuth.instance);
 final firebaseStorageProvider = Provider<FirebaseStorage>((ref) => FirebaseStorage.instance);
 
+/// Emits whenever a Firestore document is written, so an HTTP-backed provider
+/// can refetch exactly when its data changes instead of on a timer.
+///
+/// The first snapshot is dropped on purpose: the provider listening to this has
+/// already fetched the same document on mount, and firing on the initial
+/// snapshot would make every first load happen twice.
+final firestoreDocumentChangesProvider =
+    StreamProvider.autoDispose.family<void, String>((ref, path) {
+  return ref
+      .watch(firestoreProvider)
+      .doc(path)
+      .snapshots()
+      .skip(1)
+      .map((_) {});
+});
+
+/// Same, for a whole collection (used for the small, rarely-written ones such
+/// as `plans`). Rules allow these reads; a listener here is one cheap query.
+final firestoreCollectionChangesProvider =
+    StreamProvider.autoDispose.family<void, String>((ref, collectionPath) {
+  return ref
+      .watch(firestoreProvider)
+      .collection(collectionPath)
+      .snapshots()
+      .skip(1)
+      .map((_) {});
+});
+
+/// Refetches the calling provider whenever `path` (a document) is written.
+/// The refetch keeps the previous value visible — Riverpod reports it as
+/// refreshing, not loading, so screens do not flash a spinner.
+void refetchOnDocumentChange(Ref ref, String path) {
+  ref.listen(firestoreDocumentChangesProvider(path), (_, _) => ref.invalidateSelf());
+}
+
+/// Refetches the calling provider whenever anything in `collectionPath` is
+/// written.
+void refetchOnCollectionChange(Ref ref, String collectionPath) {
+  ref.listen(firestoreCollectionChangesProvider(collectionPath), (_, _) => ref.invalidateSelf());
+}
+
 final apiClientProvider = Provider<ApiClient>((ref) => ApiClient(ref.watch(firebaseAuthProvider)));
 
 final authRepositoryProvider = Provider<AuthRepository>(
@@ -97,11 +138,19 @@ final trainingRepositoryProvider = Provider<TrainingRepository>(
 /// The practitioner's training modules plus their own progress. Watched by the
 /// training tab and by the profile badge, so completing a quiz refreshes both.
 ///
-/// Server-backed, so it rides the live heartbeat: a module an admin publishes
-/// shows up in the training tab without restarting the app.
+/// Server-backed, so it refetches when the caller's `trainingProgress` changes:
+/// a module completed on another device, or a quiz result written by the
+/// server, shows up in the training tab without restarting the app.
 final trainingOverviewProvider = FutureProvider.autoDispose<TrainingOverview>(
   (ref) {
-    ref.watch(liveTickProvider);
+    // The module content comes over HTTP (trainingModules is server-only —
+    // the documents contain the answer key), but the caller's own progress is
+    // their `trainingProgress` subcollection, so a completed module updates
+    // live without the course list reloading itself.
+    final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+    if (uid != null) {
+      refetchOnCollectionChange(ref, 'profiles/$uid/trainingProgress');
+    }
     return ref.watch(trainingRepositoryProvider).list();
   },
 );
@@ -147,20 +196,19 @@ final authStateProvider = StreamProvider<User?>((ref) {
 /// The signed-in user's own profile (role, dbsStatus, rating). Fetched over
 /// plain HTTP rather than a live Firestore stream — see
 /// shift_repository.dart's fetchOpenShifts doc comment for why. Callers
-/// that mutate the profile (setRole, updateProfile) must
-/// `ref.invalidate(ownProfileProvider)` afterwards to see the change, since
-/// there's no push update anymore.
+/// that mutate the profile (setRole, updateProfile) still
+/// `ref.invalidate(ownProfileProvider)` afterwards for an immediate update;
+/// the write itself also triggers one refetch.
 ///
-/// It also rides the live heartbeat, which is what makes an approval done on
-/// the admin side (a DBS check verified, a nursery registration approved, a
-/// vetting decision) appear on the account by itself. Without it the status
-/// this provider holds — and every gate, banner and badge derived from it —
-/// stayed at whatever it was when the app started, which is why the only way
-/// to see a verification was to sign out and back in.
+/// A write to `profiles/{uid}` — an admin verifying a DBS check, a nursery
+/// registration being approved, a vetting decision, the user editing their
+/// own details — now triggers one refetch of this provider. That keeps every
+/// gate, banner and badge derived from it current without a polling loop, and
+/// without the rest of the app being rebuilt on a timer.
 final ownProfileProvider = FutureProvider<Profile?>((ref) async {
-  ref.watch(liveTickProvider);
   final user = ref.watch(authStateProvider).valueOrNull;
   if (user == null) return null;
+  refetchOnDocumentChange(ref, 'profiles/${user.uid}');
   return ref.watch(profileRepositoryProvider).fetchOwnProfile(
         fallbackUid: user.uid,
         fallbackName: user.displayName,
@@ -168,9 +216,10 @@ final ownProfileProvider = FutureProvider<Profile?>((ref) async {
 });
 
 final publicProfileProvider = FutureProvider.autoDispose.family<PublicProfile?, String>((ref, String uid) {
-  // Rides the live heartbeat: a verification badge, new photo or updated
-  // details show up on the profile being viewed without leaving it.
-  ref.watch(liveTickProvider);
+  // profilesPublic is derived by a trigger and rewritten when a verification
+  // badge or photo changes, so listening to it updates the profile being
+  // viewed without re-reading it every few seconds.
+  refetchOnDocumentChange(ref, 'profilesPublic/$uid');
   return ref.watch(profileRepositoryProvider).fetchPublicProfile(uid);
 });
 

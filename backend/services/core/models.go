@@ -112,6 +112,11 @@ type Profile struct {
 	Rating      Rating         `firestore:"rating" json:"rating"`
 	CreatedAt   time.Time      `firestore:"createdAt" json:"createdAt"`
 
+	// WelcomeEmailSentAt marks the one-time greeting as queued. The Auth
+	// sign-up trigger writes it when it sends; UpdateProfile checks it before
+	// sending, so the two paths can never greet the same account twice.
+	WelcomeEmailSentAt *time.Time `firestore:"welcomeEmailSentAt,omitempty" json:"-"`
+
 	Phone    string `firestore:"phone,omitempty" json:"phone,omitempty"`
 	PhotoURL string `firestore:"photoUrl,omitempty" json:"photoUrl,omitempty"`
 
@@ -153,8 +158,14 @@ type Profile struct {
 	Website               string      `firestore:"website,omitempty" json:"website,omitempty"`
 	Postcode              string      `firestore:"postcode,omitempty" json:"postcode,omitempty"`
 	Email                 string      `firestore:"email,omitempty" json:"email,omitempty"`
-	ShortDescription      string      `firestore:"shortDescription,omitempty" json:"shortDescription,omitempty"`
-	Facilities            []string    `firestore:"facilities,omitempty" json:"facilities,omitempty"`
+	// SignInEmail is the address the account authenticated with. Kept apart
+	// from Email (a nursery's public contact address) so the admin console can
+	// always show who someone is without publishing their login address on a
+	// public profile. Written at sign-up, and backfilled on read for accounts
+	// that predate it.
+	SignInEmail      string   `firestore:"signInEmail,omitempty" json:"signInEmail,omitempty"`
+	ShortDescription string   `firestore:"shortDescription,omitempty" json:"shortDescription,omitempty"`
+	Facilities       []string `firestore:"facilities,omitempty" json:"facilities,omitempty"`
 
 	// Verification badges — never client-writable via updateProfile (see
 	// profiles.go); flipped only by an admin-gated path, mirroring how

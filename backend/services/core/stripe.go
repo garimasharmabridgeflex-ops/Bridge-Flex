@@ -48,6 +48,57 @@ var errStripeNotConfigured = fmt.Errorf("stripe is not configured")
 // and the webhook would mark the nursery's real invoice paid.
 var errStripeEmptyInvoice = fmt.Errorf("stripe invoice has no billable lines")
 
+// errStripeNoEmail means no address could be found for the nursery. Stripe
+// rejects an invoice with collection_method=send_invoice for a customer with
+// no email ("The customer needs a valid email when collection_method=
+// send_invoice"), and that failure is what left invoices with no card link.
+var errStripeNoEmail = fmt.Errorf("nursery has no billing email for stripe")
+
+// invoiceEmailFor picks the address Stripe should bill. The billing email on
+// the nursery's profile is the right answer when it is filled in, but most
+// nurseries never set one — the account email they signed up with is. Without
+// this fallback every stripe customer was created emailless and every invoice
+// mirror failed.
+func invoiceEmailFor(ctx context.Context, db *firestore.Client, nurseryID, provided string) string {
+	if email := strings.TrimSpace(provided); email != "" {
+		return email
+	}
+	for _, collection := range []string{"profiles", "users"} {
+		snap, err := db.Collection(collection).Doc(nurseryID).Get(ctx)
+		if err != nil {
+			continue
+		}
+		if email, ok := snap.Data()["email"].(string); ok && strings.TrimSpace(email) != "" {
+			return strings.TrimSpace(email)
+		}
+	}
+	return ""
+}
+
+// patchStripeCustomerEmail gives an existing customer the email it was created
+// without. Customers made by the older code are cached on the subscription
+// document, so they are never recreated — without this they would stay
+// unbillable forever and every retry of their invoices would fail the same way.
+func patchStripeCustomerEmail(ctx context.Context, client *stripeClient, customerID, email string) {
+	var existing struct {
+		Email string `json:"email"`
+	}
+	if err := client.call(ctx, http.MethodGet, "/customers/"+customerID, url.Values{}, &existing); err != nil {
+		slog.Warn("stripe customer lookup failed", "stripeCustomerId", customerID, "error", err)
+		return
+	}
+	if strings.TrimSpace(existing.Email) != "" {
+		return
+	}
+	form := url.Values{}
+	form.Set("email", email)
+	if err := client.call(ctx, http.MethodPost, "/customers/"+customerID, form, nil); err != nil {
+		slog.Warn("stripe customer email patch failed", "stripeCustomerId", customerID, "error", err)
+		return
+	}
+	slog.Info("stripe customer email backfilled", "stripeCustomerId", customerID)
+}
+
 type stripeClient struct {
 	secretKey string
 	http      *http.Client
@@ -125,24 +176,31 @@ type stripeInvoice struct {
 // on first use and caching it on the subscription document so repeat invoices
 // do not create a new customer each week.
 func ensureStripeCustomer(ctx context.Context, db *firestore.Client, nurseryID, nurseryName, email string) (string, error) {
-	subRef := db.Collection("subscriptions").Doc(nurseryID)
-	if snap, err := subRef.Get(ctx); err == nil {
-		if id, ok := snap.Data()["stripeCustomerId"].(string); ok && id != "" {
-			return id, nil
-		}
-	}
-
 	client, _ := stripeFromEnv()
 	if client == nil {
 		return "", errStripeNotConfigured
+	}
+
+	subRef := db.Collection("subscriptions").Doc(nurseryID)
+	if snap, err := subRef.Get(ctx); err == nil {
+		if id, ok := snap.Data()["stripeCustomerId"].(string); ok && id != "" {
+			// Cached, but possibly created before we knew an address.
+			if email != "" {
+				patchStripeCustomerEmail(ctx, client, id, email)
+			}
+			return id, nil
+		}
 	}
 
 	form := url.Values{}
 	form.Set("name", nurseryName)
 	if email != "" {
 		form.Set("email", email)
-	form.Set("currency", "gbp")
 	}
+	// No `currency` here: Stripe removed it as a customer parameter, so
+	// sending it fails the whole call with "Received unknown parameter:
+	// currency" and the invoice never mirrors. Currency is set on the invoice
+	// itself in pushInvoiceToStripe, which is what Stripe actually uses.
 	form.Set("description", "K Flex nursery account")
 	form.Set("metadata[nurseryId]", nurseryID)
 
@@ -172,7 +230,15 @@ func pushInvoiceToStripe(ctx context.Context, db *firestore.Client, inv *Invoice
 		return errStripeNotConfigured
 	}
 
-	customerID, err := ensureStripeCustomer(ctx, db, inv.NurseryID, inv.NurseryName, inv.BillingEmail)
+	email := invoiceEmailFor(ctx, db, inv.NurseryID, inv.BillingEmail)
+	if email == "" {
+		return errStripeNoEmail
+	}
+	if inv.BillingEmail == "" {
+		inv.BillingEmail = email
+	}
+
+	customerID, err := ensureStripeCustomer(ctx, db, inv.NurseryID, inv.NurseryName, email)
 	if err != nil {
 		return err
 	}

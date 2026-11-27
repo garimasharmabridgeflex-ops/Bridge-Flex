@@ -111,9 +111,10 @@ func (c *stripeClient) get(ctx context.Context, path string, params url.Values, 
 // --- Response shapes (only the fields this service reads) ------------------
 
 type stripeCustomer struct {
-	ID    string            `json:"id"`
-	Email string            `json:"email"`
-	Meta  map[string]string `json:"metadata"`
+	ID       string            `json:"id"`
+	Email    string            `json:"email"`
+	Currency string            `json:"currency"`
+	Meta     map[string]string `json:"metadata"`
 }
 
 type stripeCheckoutSession struct {

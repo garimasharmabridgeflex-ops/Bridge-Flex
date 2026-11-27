@@ -225,9 +225,20 @@ func listAllUsers(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		email, verified, disabled := p.Email, false, false
+		if email == "" {
+			// signInEmail is the address the account registered with, kept off
+			// the public `email` field. Profiles that predate it fall back to
+			// the Auth record below and get it written back once.
+			email = p.SignInEmail
+		}
 		if rec, ok := signInEmails[snap.Ref.ID]; ok {
 			if email == "" {
 				email = rec.Email
+			}
+			if p.SignInEmail == "" && p.Email == "" && rec.Email != "" {
+				// Persist it once, so the console keeps showing the address
+				// even if a later Auth listing fails.
+				_, _ = snap.Ref.Set(ctx, map[string]any{"signInEmail": rec.Email}, firestore.MergeAll)
 			}
 			verified = rec.Verified
 			disabled = rec.Disabled
@@ -337,10 +348,18 @@ func getUserDetail(w http.ResponseWriter, r *http.Request) {
 	// profileEmail is what the profile itself held, so the console can mark a
 	// fallback address as "the one they sign in with".
 	profileEmail := profile.Email
+	if profileEmail == "" {
+		profileEmail = profile.SignInEmail
+	}
 	if profile.Email == "" {
-		if users, err := authUserIndex(ctx); err == nil {
-			if rec := users[req.UID]; rec != nil {
-				profile.Email = rec.Email
+		if profile.SignInEmail == "" {
+			if users, err := authUserIndex(ctx); err == nil {
+				if rec := users[req.UID]; rec != nil {
+					profileEmail = rec.Email
+					profile.SignInEmail = rec.Email
+					_, _ = db.Collection("profiles").Doc(req.UID).Set(ctx,
+						map[string]any{"signInEmail": rec.Email}, firestore.MergeAll)
+				}
 			}
 		}
 	}
@@ -350,6 +369,7 @@ func getUserDetail(w http.ResponseWriter, r *http.Request) {
 		"uid":          req.UID,
 		"profile":      profileOut,
 		"profileEmail": profileEmail,
+		"signInEmail":  profile.SignInEmail,
 		"documents":    docs,
 	})
 }

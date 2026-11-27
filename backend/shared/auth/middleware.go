@@ -55,12 +55,12 @@ func RequireAuth(app *firebase.App, next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		// VerifyIDToken validates the JWT signature and expiry but does NOT
-	// reject tokens issued to disabled accounts. A suspended nursery or staff
-	// member's current ID token is still valid for its whole ~1hr lifetime
-	// unless we explicitly check the account status here. GetUser is a single
-	// get-by-UID (not a scan) so the added latency is small, and this closes
-	// the hole where a suspended account can keep posting shifts and sending
-	// messages until its token naturally expires.
+		// reject tokens issued to disabled accounts. A suspended nursery or staff
+		// member's current ID token is still valid for its whole ~1hr lifetime
+		// unless we explicitly check the account status here. GetUser is a single
+		// get-by-UID (not a scan) so the added latency is small, and this closes
+		// the hole where a suspended account can keep posting shifts and sending
+		// messages until its token naturally expires.
 		if u, err := client.GetUser(r.Context(), decoded.UID); err == nil && u.Disabled {
 			httpjson.WriteError(w, http.StatusUnauthorized, "ACCOUNT_SUSPENDED", "This account has been suspended")
 			return
@@ -92,6 +92,17 @@ func UID(ctx context.Context) string {
 		panic("auth.UID called on a request context not wrapped by RequireAuth")
 	}
 	return uid
+}
+
+// UIDOr is the non-panicking variant of UID for contexts that are not user
+// requests — Cloud Scheduler jobs, Pub/Sub workers and webhooks all reach
+// handlers without RequireAuth. Audit writes and background jobs use it so a
+// missing uid degrades to a system actor instead of crashing the run.
+func UIDOr(ctx context.Context, fallback string) string {
+	if uid, ok := ctx.Value(uidContextKey).(string); ok && uid != "" {
+		return uid
+	}
+	return fallback
 }
 
 // CustomClaim reads a single custom claim (set on the Firebase user out of

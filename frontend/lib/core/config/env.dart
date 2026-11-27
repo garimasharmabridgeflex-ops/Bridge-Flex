@@ -1,6 +1,6 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 /// Local dev topology: every HTTP-triggered Cloud Function runs as its own
 /// process on a fixed port (see backend/services/*/run-local.sh — Go's
@@ -130,8 +130,17 @@ enum ApiFunction {
 class Env {
   Env._();
 
-  /// Driven by `--dart-define=USE_LOCAL_BACKEND=false` when building for production.
-  static const bool useLocalBackend = bool.fromEnvironment('USE_LOCAL_BACKEND', defaultValue: true);
+  /// Driven by `--dart-define=USE_LOCAL_BACKEND=false` when building for
+  /// production.
+  ///
+  /// The default is `true` only for debug/profile runs. A release build used to
+  /// default to the local emulator project too, so forgetting the flag shipped
+  /// an APK that initialised Firebase against `demo-bridgeflex` — which only
+  /// exists on an emulator — and threw in `main()` before `runApp`, leaving a
+  /// blank screen with no splash on a real phone. Release now defaults to the
+  /// real project; local wiring has to be asked for explicitly.
+  static const bool useLocalBackend =
+      bool.fromEnvironment('USE_LOCAL_BACKEND', defaultValue: !kReleaseMode);
 
   static const String firebaseProjectId = String.fromEnvironment('PROJECT_ID', defaultValue: 'kvision-503115');
 

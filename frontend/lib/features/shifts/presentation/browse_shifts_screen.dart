@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
-import '../../../core/live/live_refresh.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../notifications/presentation/notifications_screen.dart';
 import '../../../shared/widgets/shimmer_box.dart';
@@ -31,7 +30,6 @@ final openShiftsProvider = StreamProvider.autoDispose<List<Shift>>((ref) {
 final _ownLocationAreaProvider = FutureProvider.autoDispose<String?>((
   ref,
 ) async {
-  ref.watch(liveTickProvider);
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid == null) return null;
   final profile = await ref

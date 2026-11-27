@@ -1,9 +1,13 @@
 package function
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -63,6 +67,31 @@ func TestVerifyStripeSignature(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A customer with no default currency, or one already on GBP, is billed
+// directly — no second Stripe customer is created. (The branch that does mint
+// a new customer writes to Firestore, so it is covered by the sandbox test
+// instead.)
+func TestEnsureSubscriptionCustomerKeepsBitableCustomers(t *testing.T) {
+	for _, currency := range []string{"gbp", ""} {
+		body := `{"id":"cus_x","currency":"` + currency + `"}`
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/customers/cus_x" {
+				t.Errorf("unexpected call %s %s", r.Method, r.URL.Path)
+			}
+			_, _ = io.WriteString(w, body)
+		}))
+		client := &stripeClient{secretKey: "sk_test_x", http: srv.Client(), base: srv.URL}
+		got, err := ensureSubscriptionCustomer(context.Background(), nil, client, "uid", "cus_x", "", "")
+		srv.Close()
+		if err != nil {
+			t.Fatalf("currency %q: %v", currency, err)
+		}
+		if got != "cus_x" {
+			t.Fatalf("currency %q: customer = %q, want the existing one", currency, got)
+		}
+	}
 }
 
 func TestMapStripeStatus(t *testing.T) {

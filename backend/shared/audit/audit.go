@@ -27,7 +27,7 @@ func WriteAudit(ctx context.Context, db *firestore.Client, entry Entry) error {
 		entry.Timestamp = time.Now()
 	}
 	if entry.ActorUID == "" {
-		entry.ActorUID = auth.UID(ctx)
+		entry.ActorUID = auth.UIDOr(ctx, "system")
 	}
 	if entry.ActorRole == "" {
 		entry.ActorRole = string(auth.GetAdminRole(ctx))
@@ -42,7 +42,7 @@ func WriteAuditTx(ctx context.Context, tx *firestore.Transaction, db *firestore.
 		entry.Timestamp = time.Now()
 	}
 	if entry.ActorUID == "" {
-		entry.ActorUID = auth.UID(ctx)
+		entry.ActorUID = auth.UIDOr(ctx, "system")
 	}
 	if entry.ActorRole == "" {
 		entry.ActorRole = string(auth.GetAdminRole(ctx))

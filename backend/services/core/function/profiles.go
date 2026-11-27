@@ -57,8 +57,8 @@ func initProfileOnSignUp(ctx context.Context, e event.Event) error {
 	}
 
 	profile := Profile{
-		Role:      "",
-		Name:      name,
+		Role: "",
+		Name: name,
 		// The sign-in address is stored on the profile here so every later
 		// email (approval, invoice, payroll) has somewhere to go — it used to
 		// be left empty, which is why the console showed a blank email for
@@ -77,9 +77,15 @@ func initProfileOnSignUp(ctx context.Context, e event.Event) error {
 	// exists, while the person is still looking at the app. Best-effort — a
 	// mail problem must not fail account creation.
 	if email := data.GetEmail(); email != "" {
-		sendEmailToAddress(ctx, db, email, name, "welcome", map[string]string{
+		if sendEmailToAddress(ctx, db, email, name, "welcome", map[string]string{
 			"appUrl": appHomeURL,
-		}, false)
+		}, false) {
+			// Record it so UpdateProfile's fallback (below) does not greet the
+			// same person a second time during onboarding.
+			_, _ = db.Collection("profiles").Doc(uid).Set(ctx, map[string]any{
+				"welcomeEmailSentAt": time.Now().UTC(),
+			}, firestore.MergeAll)
+		}
 	}
 	return nil
 }
@@ -276,6 +282,17 @@ func updateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := db.Collection("profiles").Doc(uid)
 
+	// The sign-in address is authoritative and is on the ID token the caller
+	// just presented. Client-created profile docs (the fallback when the Auth
+	// Eventarc trigger is unavailable) start without an email, which is why
+	// mail used to fall back to a full Auth scan; persisting it here on the
+	// first onboarding write fixes the record at the source.
+	claimEmail, _ := auth.CustomClaim(ctx, "email").(string)
+	claimEmail = strings.TrimSpace(claimEmail)
+
+	var sendWelcome bool
+	var welcomeName, welcomeEmail string
+
 	var creating bool
 	err = db.RunTransaction(ctx, func(ctx context.Context, tx *firestore.Transaction) error {
 		snap, err := tx.Get(ref)
@@ -301,6 +318,9 @@ func updateProfile(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var updates []firestore.Update
+		if req.Email == nil && strings.TrimSpace(existing.Email) == "" && claimEmail != "" {
+			updates = append(updates, firestore.Update{Path: "email", Value: claimEmail})
+		}
 		if req.Name != nil {
 			updates = append(updates, firestore.Update{Path: "name", Value: *req.Name})
 		}
@@ -449,6 +469,23 @@ func updateProfile(w http.ResponseWriter, r *http.Request) {
 				return errInvalidRole
 			}
 			updates = append(updates, firestore.Update{Path: "role", Value: role})
+			// Completing onboarding is the first guaranteed server-side
+			// contact for accounts created when the Auth trigger could not be
+			// deployed. The marker prevents a second greeting if it was.
+			if existing.WelcomeEmailSentAt == nil {
+				sendWelcome = true
+				welcomeName = existing.Name
+				if req.Name != nil {
+					welcomeName = *req.Name
+				}
+				welcomeEmail = strings.TrimSpace(existing.Email)
+				if req.Email != nil {
+					welcomeEmail = strings.TrimSpace(*req.Email)
+				}
+				if welcomeEmail == "" {
+					welcomeEmail = claimEmail
+				}
+			}
 			if role == RoleNursery && existing.NurseryApprovalStatus == "" {
 				updates = append(updates, firestore.Update{Path: "nurseryApprovalStatus", Value: NurseryPendingApproval})
 			}
@@ -490,6 +527,15 @@ func updateProfile(w http.ResponseWriter, r *http.Request) {
 				_, _ = db.Collection("profilesPublic").Doc(uid).Set(ctx, pub)
 			}
 		}
+		if sendWelcome && welcomeEmail != "" {
+			if sendEmailToAddress(ctx, db, welcomeEmail, welcomeName, "welcome", map[string]string{
+				"appUrl": appHomeURL,
+			}, false) {
+				_, _ = ref.Set(ctx, map[string]any{
+					"welcomeEmailSentAt": time.Now().UTC(),
+				}, firestore.MergeAll)
+			}
+		}
 		httpjson.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 	case errors.Is(err, errRoleAlreadySet):
 		httpjson.WriteError(w, http.StatusConflict, "ROLE_ALREADY_SET", "Role can only be set once")
@@ -528,6 +574,20 @@ func getProfile(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
+
+	// The sign-in email is the one contact detail an account always has. Older
+	// profiles never captured it (the client-side create is field-allowlisted,
+	// and the Auth trigger does not copy it), so it is written back the first
+	// time the profile is read — into signInEmail, not email, so a nursery's
+	// public contact address is left alone.
+	if p.SignInEmail == "" {
+		if email := authEmailForUID(ctx, uid); email != "" {
+			p.SignInEmail = email
+			_, _ = db.Collection("profiles").Doc(uid).Set(ctx,
+				map[string]any{"signInEmail": email}, firestore.MergeAll)
+		}
+	}
+
 	httpjson.WriteJSON(w, http.StatusOK, withComputedFields(ctx, uid, p.Role, p))
 }
 

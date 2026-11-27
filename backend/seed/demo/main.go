@@ -1,7 +1,10 @@
 // Command demo seeds the REAL production project with a small, self-contained
-// set of demo accounts and shifts, so an App Store / Beta App reviewer (and
-// anyone doing a walkthrough) can sign in and immediately see a populated app
-// rather than empty screens.
+// set of demo accounts, shifts, memberships and verification records, so an
+// App Store / Beta App reviewer (and anyone doing a walkthrough) can sign in
+// and immediately see a populated app rather than empty screens. One
+// practitioner is fully onboarded — every published training module completed
+// and every vetting check signed off — so the end-to-end "ready to work"
+// state is visible without clicking through the flows.
 //
 // This is deliberately separate from ../main.go, which targets the emulators
 // and uses example.com addresses and "password123". Everything created here is
@@ -25,6 +28,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -51,6 +55,20 @@ type demoUser struct {
 	Name    string
 	IsAdmin bool
 	Profile map[string]any
+
+	// Lat/Lng place the account on the map. Zero means central Manchester.
+	Lat, Lng float64
+
+	// Plan is the membership a nursery demo account starts on. Empty means
+	// the account is left on whatever subscription it already has.
+	PlanID   string
+	PlanName string
+
+	// TrainingAllCourses marks a practitioner who has completed every
+	// published training module, and VettingComplete one whose identity, DBS
+	// and right-to-work checks have all been signed off by a verifier.
+	TrainingAllCourses bool
+	VettingComplete    bool
 }
 
 func main() {
@@ -88,7 +106,7 @@ func main() {
 		if err := deleteAll(ctx, authClient, db, users); err != nil {
 			log.Fatalf("delete: %v", err)
 		}
-		fmt.Println("\nremoved all demo accounts, shifts, chat sessions and notifications")
+		fmt.Println("\nremoved all demo accounts, shifts, memberships, training progress, vetting records, documents, chat sessions and notifications")
 		return
 	}
 
@@ -105,6 +123,16 @@ func main() {
 		fmt.Printf("  user   %-22s %-28s %s\n", u.UID, u.Email, label)
 	}
 
+	if err := seedSubscriptions(ctx, db, users); err != nil {
+		log.Fatalf("seed subscriptions: %v", err)
+	}
+	if err := seedTraining(ctx, db, users); err != nil {
+		log.Fatalf("seed training: %v", err)
+	}
+	if err := seedVetting(ctx, db, users); err != nil {
+		log.Fatalf("seed vetting: %v", err)
+	}
+
 	if err := seedShifts(ctx, db); err != nil {
 		log.Fatalf("seed shifts: %v", err)
 	}
@@ -117,19 +145,28 @@ func main() {
 
 	fmt.Printf("\nAll demo accounts share this password: %s\n", password)
 	fmt.Println("\nGive these to Apple under App Store Connect → App Review Information:")
-	fmt.Printf("  Nursery view : %s\n", users[0].Email)
-	fmt.Printf("  Staff view   : %s\n", users[1].Email)
-	fmt.Printf("  Admin view   : %s\n", users[2].Email)
+	for _, u := range users {
+		note := ""
+		switch {
+		case u.TrainingAllCourses:
+			note = "  (all courses + checks complete)"
+		case u.IsAdmin:
+			note = "  (admin claim)"
+		}
+		fmt.Printf("  %-8s %s%s\n", u.Role, u.Email, note)
+	}
 	fmt.Println("\nRe-runnable: existing accounts are updated, not duplicated.")
 }
 
 func demoUsers() []demoUser {
 	// Gmail "+" addressing: real, deliverable inboxes (so password reset works)
 	// that are still obviously demo accounts.
+	approvedOn := time.Now().AddDate(0, 0, -90)
 	return []demoUser{
 		{
 			UID: "demo-nursery-sunnydale", Email: "afrilexkenya+demo.nursery@gmail.com",
 			Role: "nursery", Name: "Sunnydale Day Nursery",
+			PlanID: "standard", PlanName: "Standard Subscription",
 			Profile: map[string]any{
 				"description":           "A warm, Ofsted-rated day nursery in central Manchester caring for children from 3 months to 5 years.",
 				"shortDescription":      "Ofsted-rated day nursery in central Manchester.",
@@ -139,6 +176,10 @@ func demoUsers() []demoUser {
 				"postcode":              "M1 5QA",
 				"city":                  "Manchester",
 				"registeredCompanyName": "Sunnydale Childcare Ltd",
+				"companyNumber":         "09876543",
+				"billingEmail":          "accounts@sunnydale-demo.co.uk",
+				"billingContactPerson":  "Ruth Bennett",
+				"billingAddress":        "42 Oxford Road, Manchester M1 5QA",
 				"ofstedRegNumber":       "EY123456",
 				"ofstedRating":          "good",
 				"nurseryType":           "private",
@@ -148,6 +189,41 @@ func demoUsers() []demoUser {
 				"facilities":            []string{"Outdoor garden", "Sensory room", "On-site kitchen", "Baby room"},
 				"identityVerified":      true,
 				"ofstedVerified":        true,
+				"nurseryApprovalStatus": "approved",
+				"activationDate":        approvedOn,
+				"locationCount":         int64(1),
+			},
+		},
+		{
+			UID: "demo-nursery-oakwood", Email: "afrilexkenya+demo.nursery2@gmail.com",
+			Role: "nursery", Name: "Oakwood Montessori",
+			PlanID: "premium", PlanName: "Premium Subscription",
+			Lat: 53.4407, Lng: -2.2790, // Chorlton
+			Profile: map[string]any{
+				"description":           "A Montessori-inspired nursery in Chorlton with large gardens and a forest-school afternoon programme.",
+				"shortDescription":      "Montessori nursery with forest school in Chorlton.",
+				"phone":                 "+441614567890",
+				"email":                 "hello@oakwood-demo.co.uk",
+				"address":               "18 Beech Road, Chorlton, Manchester",
+				"postcode":              "M21 9EQ",
+				"city":                  "Manchester",
+				"registeredCompanyName": "Oakwood Montessori Ltd",
+				"companyNumber":         "11223344",
+				"billingEmail":          "accounts@oakwood-demo.co.uk",
+				"billingContactPerson":  "Daniel Okafor",
+				"billingAddress":        "18 Beech Road, Chorlton, Manchester M21 9EQ",
+				"ofstedRegNumber":       "EY654321",
+				"ofstedRating":          "outstanding",
+				"nurseryType":           "private",
+				"yearEstablished":       int64(2009),
+				"openingHours":          "Mon–Fri, 07:00–18:30",
+				"website":               "https://example.org",
+				"facilities":            []string{"Forest school", "Large garden", "Parent parking", "Pre-school room"},
+				"identityVerified":      true,
+				"ofstedVerified":        true,
+				"nurseryApprovalStatus": "approved",
+				"activationDate":        approvedOn,
+				"locationCount":         int64(2),
 			},
 		},
 		{
@@ -169,27 +245,36 @@ func demoUsers() []demoUser {
 			},
 		},
 		{
+			// The fully set-up practitioner: every published training module
+			// completed, and identity / DBS / right-to-work checks signed off.
 			UID: "demo-staff-amelia", Email: "afrilexkenya+demo.staff@gmail.com",
 			Role: "staff", Name: "Amelia Hughes",
+			TrainingAllCourses: true, VettingComplete: true,
 			Profile: map[string]any{
-				"dbsStatus":           "verified",
-				"phone":               "+447700900123",
-				"city":                "Manchester",
-				"age":                 int64(29),
-				"yearsExperience":     int64(6),
-				"qualificationLevel":  "level_3",
-				"bio":                 "Level 3 qualified early years practitioner with six years across baby and toddler rooms. Calm, playful, and confident leading free-flow play.",
-				"professionalSummary": "Level 3 Early Years Educator — baby and toddler room specialist.",
-				"qualifications":      []string{"Level 3 Diploma in Early Years Education", "Paediatric First Aid", "Safeguarding Level 2"},
-				"skills":              []string{"Baby room", "Toddler room", "SEN support", "Messy play", "Phonics"},
-				"languages":           []string{"English", "Welsh"},
-				"availabilityDays":    []string{"monday", "tuesday", "wednesday", "thursday", "friday"},
-				"availabilityShifts":  []string{"morning", "afternoon", "full_day"},
-				"travelDistanceMiles": int64(12),
-				"nationality":         "British",
-				"rightToWorkStatus":   "British citizen",
-				"rightToWorkVerified": true,
-				"identityVerified":    true,
+				"dbsStatus":              "verified",
+				"phone":                  "+447700900123",
+				"city":                   "Manchester",
+				"age":                    int64(29),
+				"yearsExperience":        int64(6),
+				"qualificationLevel":     "level_3",
+				"bio":                    "Level 3 qualified early years practitioner with six years across baby and toddler rooms. Calm, playful, and confident leading free-flow play.",
+				"professionalSummary":    "Level 3 Early Years Educator — baby and toddler room specialist.",
+				"qualifications":         []string{"Level 3 Diploma in Early Years Education", "Paediatric First Aid", "Safeguarding Level 2"},
+				"skills":                 []string{"Baby room", "Toddler room", "SEN support", "Messy play", "Phonics"},
+				"languages":              []string{"English", "Welsh"},
+				"availabilityDays":       []string{"monday", "tuesday", "wednesday", "thursday", "friday"},
+				"availabilityShifts":     []string{"morning", "afternoon", "full_day"},
+				"travelDistanceMiles":    int64(12),
+				"nationality":            "British",
+				"rightToWorkStatus":      "British citizen",
+				"rightToWorkVerified":    true,
+				"identityVerified":       true,
+				"dbsCertificateNumber":   "001234567890",
+				"dbsIssueDate":           time.Now().AddDate(-1, 0, -20),
+				"dbsExpiryDate":          time.Now().AddDate(1, 0, 0),
+				"dbsWorkforce":           "childcare",
+				"dbsUpdateServiceStatus": "subscribed",
+				"dbsConsentGiven":        true,
 				"previousRoles": []map[string]any{
 					{"settingName": "Little Acorns Nursery", "roleTitle": "Room Leader — Toddlers", "duration": "2022–2025"},
 					{"settingName": "Bright Beginnings Preschool", "roleTitle": "Early Years Practitioner", "duration": "2019–2022"},
@@ -233,10 +318,14 @@ func seedUser(ctx context.Context, authClient *firebaseauth.Client, db *firestor
 		}
 	}
 
+	lat, lng := u.Lat, u.Lng
+	if lat == 0 && lng == 0 {
+		lat, lng = latManchester, lngManchester
+	}
 	profile := map[string]any{
 		"role":      u.Role,
 		"name":      u.Name,
-		"location":  &latlng.LatLng{Latitude: latManchester, Longitude: lngManchester},
+		"location":  &latlng.LatLng{Latitude: lat, Longitude: lng},
 		"rating":    map[string]any{"average": 0.0, "count": int64(0)},
 		"createdAt": time.Now(),
 		"dbsStatus": "unverified",
@@ -250,6 +339,203 @@ func seedUser(ctx context.Context, authClient *firebaseauth.Client, db *firestor
 	// seeder, which has to fake that because triggers don't dispatch locally.
 	if _, err := db.Collection("profiles").Doc(u.UID).Set(ctx, profile); err != nil {
 		return fmt.Errorf("write profiles/%s: %w", u.UID, err)
+	}
+	return nil
+}
+
+// seedSubscriptions puts the nursery demo accounts on a live membership, so
+// the app's Membership & Subscriptions screen shows a real plan rather than
+// the expired trial a fresh profile accumulates.
+func seedSubscriptions(ctx context.Context, db *firestore.Client, users []demoUser) error {
+	now := time.Now().UTC()
+	for _, u := range users {
+		if u.PlanID == "" {
+			continue
+		}
+		if _, err := db.Collection("subscriptions").Doc(u.UID).Set(ctx, map[string]any{
+			"nurseryId":          u.UID,
+			"planId":             u.PlanID,
+			"planName":           u.PlanName,
+			"status":             "active",
+			"currentPeriodStart": now,
+			"currentPeriodEnd":   now.AddDate(0, 0, 30),
+			"paymentMethod":      "none", // assigned by the platform, settled by invoice
+			"assignedByAdmin":    true,
+			"cancelAtPeriodEnd":  false,
+			"updatedAt":          now,
+		}, firestore.MergeAll); err != nil {
+			return fmt.Errorf("write subscriptions/%s: %w", u.UID, err)
+		}
+		fmt.Printf("  plan   %-22s %s (active)\n", u.UID, u.PlanName)
+	}
+	return nil
+}
+
+// trainingModuleDoc is the slice of trainingModules/{id} this seeder needs.
+type trainingModuleDoc struct {
+	Published bool `firestore:"published"`
+	Questions []struct {
+		ID string `firestore:"id"`
+	} `firestore:"questions"`
+}
+
+// seedTraining marks every published module complete for the practitioners
+// flagged TrainingAllCourses — progress documents plus the denormalised
+// summary the applicant view reads. Modules are read from Firestore rather
+// than hard-coded, so a course added later is included automatically.
+func seedTraining(ctx context.Context, db *firestore.Client, users []demoUser) error {
+	docs, err := db.Collection("trainingModules").Where("published", "==", true).Documents(ctx).GetAll()
+	if err != nil {
+		return fmt.Errorf("read trainingModules: %w", err)
+	}
+	type module struct {
+		id        string
+		questions int64
+	}
+	modules := make([]module, 0, len(docs))
+	for _, doc := range docs {
+		var m trainingModuleDoc
+		if err := doc.DataTo(&m); err != nil {
+			return fmt.Errorf("read trainingModules/%s: %w", doc.Ref.ID, err)
+		}
+		if !m.Published {
+			continue
+		}
+		modules = append(modules, module{id: doc.Ref.ID, questions: int64(len(m.Questions))})
+	}
+	if len(modules) == 0 {
+		return fmt.Errorf("no published training modules — run `go run ./training -project <project>` first")
+	}
+	sort.Slice(modules, func(i, j int) bool { return modules[i].id < modules[j].id })
+
+	now := time.Now().UTC()
+	for _, u := range users {
+		if !u.TrainingAllCourses {
+			continue
+		}
+		profileRef := db.Collection("profiles").Doc(u.UID)
+		ids := make([]string, 0, len(modules))
+		for i, m := range modules {
+			completedAt := now.Add(-time.Duration(len(modules)-i) * 24 * time.Hour)
+			if _, err := profileRef.Collection("trainingProgress").Doc(m.id).Set(ctx, map[string]any{
+				"moduleId":       m.id,
+				"status":         "completed",
+				"videoWatched":   true,
+				"attempts":       int64(1),
+				"lastScore":      m.questions,
+				"bestScore":      m.questions,
+				"totalQuestions": m.questions,
+				"completedAt":    completedAt,
+				"lastAttemptAt":  completedAt,
+				"updatedAt":      completedAt,
+			}); err != nil {
+				return fmt.Errorf("write trainingProgress/%s/%s: %w", u.UID, m.id, err)
+			}
+			ids = append(ids, m.id)
+		}
+		if _, err := profileRef.Set(ctx, map[string]any{
+			"trainingCompletedModuleIds": ids,
+			"trainingUpdatedAt":          now,
+			"updatedAt":                  now,
+		}, firestore.MergeAll); err != nil {
+			return fmt.Errorf("write profiles/%s training summary: %w", u.UID, err)
+		}
+		// Mirror the summary the way submitTrainingQuiz does, so a nursery's
+		// applicant view is right even before syncProfilePublic runs.
+		if _, err := db.Collection("profilesPublic").Doc(u.UID).Set(ctx, map[string]any{
+			"trainingCompletedModuleIds": ids,
+			"updatedAt":                  now,
+		}, firestore.MergeAll); err != nil {
+			return fmt.Errorf("write profilesPublic/%s training summary: %w", u.UID, err)
+		}
+		fmt.Printf("  course %-22s %d/%d modules completed\n", u.UID, len(ids), len(modules))
+	}
+	return nil
+}
+
+// seedVetting writes the vetting checklist, profile flags and verified
+// document set that approvePractitionerVetting would produce, so a demo
+// practitioner is genuinely "checks done" in the admin console and in the app.
+func seedVetting(ctx context.Context, db *firestore.Client, users []demoUser) error {
+	now := time.Now().UTC()
+	checkedAt := now.AddDate(0, 0, -14)
+	for _, u := range users {
+		if !u.VettingComplete {
+			continue
+		}
+		passed := func(note string) map[string]any {
+			return map[string]any{
+				"result":     "passed",
+				"checkerUid": "demo-admin",
+				"checkedAt":  checkedAt,
+				"note":       note,
+			}
+		}
+		if _, err := db.Collection("vetting").Doc(u.UID).Set(ctx, map[string]any{
+			"uid":                 u.UID,
+			"identity":            passed("Passport checked in person at interview."),
+			"originalCertificate": passed("Original DBS certificate seen and copied."),
+			"suitability":         passed("Suitability declaration signed; no disclosures."),
+			"workforce":           passed("Child workforce DBS."),
+			"barredList":          passed("Barred list check clear."),
+			"updateService":       passed("Update Service status checked live."),
+			"rightToWork":         passed("British passport — unrestricted right to work."),
+			"qualification":       passed("Level 3 Diploma certificate verified."),
+			"references":          passed("Two references taken and verified."),
+			"safeguarding":        passed("Safeguarding Level 2 certificate on file."),
+			"firstAid":            passed("Paediatric first aid certificate on file."),
+			"updatedAt":           now,
+		}); err != nil {
+			return fmt.Errorf("write vetting/%s: %w", u.UID, err)
+		}
+
+		// Same profile/public fields approvePractitionerVetting sets — these
+		// are the badges the app reads.
+		recheckDue := now.AddDate(1, 0, 0)
+		if _, err := db.Collection("profiles").Doc(u.UID).Set(ctx, map[string]any{
+			"vettingStatus":       "approved",
+			"dbsCheckedByKFlex":   true,
+			"dbsVerifiedAt":       checkedAt,
+			"dbsRecheckDue":       recheckDue,
+			"dbsStatus":           "verified",
+			"identityVerified":    true,
+			"rightToWorkVerified": true,
+			"updatedAt":           now,
+		}, firestore.MergeAll); err != nil {
+			return fmt.Errorf("write profiles/%s vetting: %w", u.UID, err)
+		}
+		if _, err := db.Collection("profilesPublic").Doc(u.UID).Set(ctx, map[string]any{
+			"vettingStatus":     "approved",
+			"dbsCheckedByKFlex": true,
+			"dbsRecheckDue":     recheckDue,
+			"dbsBadge":          "verified",
+			"updatedAt":         now,
+		}, firestore.MergeAll); err != nil {
+			return fmt.Errorf("write profilesPublic/%s vetting: %w", u.UID, err)
+		}
+
+		documents := []struct{ docType, path string }{
+			{"dbs_certificate", "dbs-documents/" + u.UID + "/dbs-certificate.pdf"},
+			{"id", "personal-documents/" + u.UID + "/id/passport.pdf"},
+			{"right_to_work", "personal-documents/" + u.UID + "/right_to_work/passport.pdf"},
+			{"qualification", "personal-documents/" + u.UID + "/qualification/level-3-diploma.pdf"},
+			{"first_aid", "personal-documents/" + u.UID + "/first_aid/paediatric-first-aid.pdf"},
+			{"cv", "personal-documents/" + u.UID + "/cv/cv.pdf"},
+		}
+		for _, d := range documents {
+			id := "demo-doc-" + u.UID + "-" + strings.ReplaceAll(d.docType, "_", "-")
+			if _, err := db.Collection("documents").Doc(id).Set(ctx, map[string]any{
+				"uid":         u.UID,
+				"type":        d.docType,
+				"storagePath": d.path,
+				"status":      "verified",
+				"uploadedAt":  now.AddDate(0, 0, -20),
+				"reviewedAt":  checkedAt,
+			}); err != nil {
+				return fmt.Errorf("write documents/%s: %w", id, err)
+			}
+		}
+		fmt.Printf("  checks %-22s 11/11 vetting checks, %d documents verified\n", u.UID, len(documents))
 	}
 	return nil
 }
@@ -491,6 +777,9 @@ func deleteAll(ctx context.Context, authClient *firebaseauth.Client, db *firesto
 		{"shifts", "demo-shift-open-baby"},
 		{"shifts", "demo-shift-open-toddler"},
 		{"shifts", "demo-shift-open-preschool"},
+		{"shifts", "demo-shift-open-lunch"},
+		{"shifts", "demo-shift-open-sen"},
+		{"shifts", "demo-shift-open-late"},
 		{"shifts", "demo-shift-booked"},
 		{"notifications", "demo-notif-booked"},
 		{"notifications", "demo-notif-match"},
@@ -505,9 +794,41 @@ func deleteAll(ctx context.Context, authClient *firebaseauth.Client, db *firesto
 	}
 
 	for _, u := range users {
-		for _, c := range []string{"profiles", "profilesPublic"} {
-			if _, err := db.Collection(c).Doc(u.UID).Delete(ctx); err != nil {
-				return fmt.Errorf("delete %s/%s: %w", c, u.UID, err)
+		// Subcollections and the per-user records the seed wrote alongside
+		// the profile have to go first: deleting the parent document leaves
+		// them orphaned.
+		progress := db.Collection("profiles").Doc(u.UID).Collection("trainingProgress").Documents(ctx)
+		for {
+			d, err := progress.Next()
+			if err == iterator.Done {
+				break
+			}
+			if err != nil {
+				return fmt.Errorf("iterate trainingProgress for %s: %w", u.UID, err)
+			}
+			if _, err := d.Ref.Delete(ctx); err != nil {
+				return fmt.Errorf("delete trainingProgress/%s: %w", u.UID, err)
+			}
+		}
+
+		documents, err := db.Collection("documents").Where("uid", "==", u.UID).Documents(ctx).GetAll()
+		if err != nil {
+			return fmt.Errorf("list documents for %s: %w", u.UID, err)
+		}
+		for _, d := range documents {
+			if _, err := d.Ref.Delete(ctx); err != nil {
+				return fmt.Errorf("delete document %s: %w", d.Ref.ID, err)
+			}
+		}
+
+		for _, item := range []struct{ Collection, ID string }{
+			{"vetting", u.UID},
+			{"subscriptions", u.UID},
+			{"profiles", u.UID},
+			{"profilesPublic", u.UID},
+		} {
+			if _, err := db.Collection(item.Collection).Doc(item.ID).Delete(ctx); err != nil {
+				return fmt.Errorf("delete %s/%s: %w", item.Collection, item.ID, err)
 			}
 		}
 		if err := authClient.DeleteUser(ctx, u.UID); err != nil {

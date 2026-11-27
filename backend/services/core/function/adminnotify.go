@@ -3,10 +3,12 @@ package function
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"cloud.google.com/go/firestore"
 	"github.com/GoogleCloudPlatform/functions-framework-go/functions"
 
 	"kvision.internal/shared/audit"
@@ -89,9 +91,16 @@ func sendAdminNotification(w http.ResponseWriter, r *http.Request) {
 		req.Data["link"] = link
 	}
 
+	// One body, many recipients — so the greeting has to be filled in per
+	// recipient here, exactly as the email broadcast does it. Without this a
+	// "Hi {{first_name}}" push reached every phone with the braces intact.
+	names := greetingNames(ctx, db, targets)
+
 	sent := 0
 	for _, uid := range targets {
-		if err := notifyInApp(ctx, db, uid, notificationType, req.Title, req.Body, req.Data); err == nil {
+		title := personalise(req.Title, names[uid])
+		body := personalise(req.Body, names[uid])
+		if err := notifyInApp(ctx, db, uid, notificationType, title, body, req.Data); err == nil {
 			sent++
 		}
 	}
@@ -115,6 +124,37 @@ func sendAdminNotification(w http.ResponseWriter, r *http.Request) {
 		"targeted": len(targets),
 		"sent":     sent,
 	})
+}
+
+// greetingNames batches the profile lookup behind {{first_name}}/{{name}} so a
+// broadcast costs one round trip per hundred recipients rather than one per
+// recipient. A lookup failure greets that recipient neutrally ("there") instead
+// of failing the whole broadcast.
+func greetingNames(ctx context.Context, db *firestore.Client, uids []string) map[string]string {
+	names := make(map[string]string, len(uids))
+	refs := make([]*firestore.DocumentRef, 0, len(uids))
+	for _, uid := range uids {
+		refs = append(refs, db.Collection("profiles").Doc(uid))
+	}
+	for i := 0; i < len(refs); i += 100 {
+		end := i + 100
+		if end > len(refs) {
+			end = len(refs)
+		}
+		snaps, err := db.GetAll(ctx, refs[i:end])
+		if err != nil {
+			slog.Warn("notification greeting lookup failed, greeting neutrally", "error", err)
+			continue
+		}
+		for _, snap := range snaps {
+			if snap == nil || !snap.Exists() {
+				continue
+			}
+			name, _ := snap.Data()["name"].(string)
+			names[snap.Ref.ID] = name
+		}
+	}
+	return names
 }
 
 // maxBroadcastTargets caps a single broadcast. It keeps one admin click from

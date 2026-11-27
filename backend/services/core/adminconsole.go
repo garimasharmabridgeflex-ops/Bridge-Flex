@@ -96,9 +96,11 @@ func listNurserySubscriptions(w http.ResponseWriter, r *http.Request) {
  * ------------------------------------------------------------------ */
 
 type sendUserEmailRequest struct {
-	UID     string `json:"uid"`
-	Subject string `json:"subject"`
-	Body    string `json:"body"`
+	UID      string `json:"uid"`
+	Subject  string `json:"subject"`
+	Body     string `json:"body"`
+	CTALabel string `json:"ctaLabel,omitempty"`
+	CTAURL   string `json:"ctaUrl,omitempty"`
 }
 
 // sendUserEmail — POST /sendUserEmail. Admin only.
@@ -131,18 +133,30 @@ func sendUserEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	queued := sendTransactionalEmail(ctx, db, req.UID, "admin_message", map[string]string{
-		"subject": req.Subject,
-		"body":    req.Body,
-	}, false)
+	// The composer advertises {{first_name}}, {{name}}, {{ctaLabel}},
+	// {{ctaUrl}} and {{appUrl}}, so every one of them has to resolve here —
+	// a placeholder that survives into the inbox is worse than no hint at
+	// all. The recipient's own name comes from their profile; the two CTA
+	// tokens resolve to whatever the composer's call-to-action fields hold.
+	name := ""
+	if snap, err := db.Collection("profiles").Doc(req.UID).Get(ctx); err == nil && snap.Exists() {
+		name, _ = snap.Data()["name"].(string)
+	} else if err != nil && status.Code(err) != codes.NotFound {
+		slog.Warn("sendUserEmail: profile unreadable, personalising without a name", "error", err)
+	}
+
+	data := composeAdminMessage(req.Body, name, req.CTALabel, req.CTAURL)
+	data["subject"] = req.Subject
+	queued := sendTransactionalEmail(ctx, db, req.UID, "admin_message", data, false)
 
 	_ = audit.WriteAudit(ctx, db, audit.Entry{
 		Action:    "admin.send_email",
 		ActorUID:  auth.UID(ctx),
 		TargetUID: req.UID,
 		Metadata: map[string]any{
-			"subject": req.Subject,
-			"queued":  queued,
+			"subject":  req.Subject,
+			"queued":   queued,
+			"ctaLabel": data["ctaLabel"],
 		},
 	})
 
@@ -152,6 +166,39 @@ func sendUserEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"status": "queued"})
+}
+
+// composeAdminMessage resolves every placeholder the console composer offers
+// and lifts the optional call-to-action into the two template keys the mailer
+// turns into a button.
+//
+// Separate from the handler so the substitution order is testable without a
+// Firestore round trip: the name has to resolve first ({{first_name}} must not
+// be mistaken for {{name}}), and the CTA tokens have to resolve before the
+// button keys are added, or the body would still carry the raw braces.
+func composeAdminMessage(body, name, ctaLabel, ctaURL string) map[string]string {
+	ctaLabel = strings.TrimSpace(ctaLabel)
+	ctaURL = strings.TrimSpace(ctaURL)
+	if ctaLabel != "" && ctaURL == "" {
+		// A button with a label and no destination still has somewhere to go:
+		// the install page, the same default every template uses.
+		ctaURL = appHomeURL
+	}
+	if ctaURL != "" && ctaLabel == "" {
+		ctaLabel = "Open K Flex"
+	}
+
+	body = personalise(body, name)
+	body = strings.ReplaceAll(body, "{{ctaLabel}}", ctaLabel)
+	body = strings.ReplaceAll(body, "{{ctaUrl}}", ctaURL)
+	body = strings.ReplaceAll(body, "{{appUrl}}", appHomeURL)
+
+	data := map[string]string{"body": body}
+	if ctaLabel != "" {
+		data["ctaLabel"] = ctaLabel
+		data["ctaUrl"] = ctaURL
+	}
+	return data
 }
 
 type sendInvoiceEmailRequest struct {
@@ -567,6 +614,7 @@ func schedulerGenerateInvoices(w http.ResponseWriter, r *http.Request) {
 
 	_ = audit.WriteAudit(ctx, db, audit.Entry{
 		Action:   "invoices.auto_run",
+		ActorUID: "system",
 		Metadata: map[string]any{"invoicesCreated": len(created), "trigger": "scheduler", "frequency": cfg.Frequency},
 	})
 
@@ -657,6 +705,9 @@ func pushInvoiceToStripeHandler(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, errStripeEmptyInvoice):
 			httpjson.WriteError(w, http.StatusConflict, "EMPTY_INVOICE",
 				"Invoice has no billable lines, so nothing was sent to Stripe")
+		case errors.Is(err, errStripeNoEmail):
+			httpjson.WriteError(w, http.StatusConflict, "NO_BILLING_EMAIL",
+				"This nursery has no email address on file, and Stripe needs one to send an invoice")
 		default:
 			slog.Error("stripe mirror retry failed", "invoiceId", inv.ID, "error", err)
 			httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_ERROR", err.Error())
@@ -718,6 +769,12 @@ func syncStripeInvoices(ctx context.Context, db *firestore.Client) stripeSyncRes
 		if err := doc.DataTo(&inv); err != nil {
 			continue
 		}
+		// DataTo only fills the struct's own fields; ID is not one of them.
+		// Without this the backfill below called pushInvoiceToStripe with an
+		// empty id and Firestore rejected the write-back
+		// ("invoices/ has invalid trailing /"), so the mirror could never
+		// recover and the invoice stayed unpayable forever.
+		inv.ID = doc.Ref.ID
 		// No Stripe invoice yet: the mirror at generation time failed (Stripe
 		// was not configured, the push errored, or the total was refused). The
 		// invoice email for that run therefore went out with no payment link —
@@ -841,7 +898,8 @@ func schedulerStripeSync(w http.ResponseWriter, r *http.Request) {
 	result := syncStripeInvoices(ctx, db)
 
 	_ = audit.WriteAudit(ctx, db, audit.Entry{
-		Action: "invoices.stripe_sync",
+		Action:   "invoices.stripe_sync",
+		ActorUID: "system",
 		Metadata: map[string]any{
 			"trigger":    "scheduler",
 			"checked":    result.Checked,

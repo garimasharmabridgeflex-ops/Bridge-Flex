@@ -89,6 +89,17 @@ func sendTransactionalEmailWithLines(ctx context.Context, db *firestore.Client, 
 	}
 	email, _ := snap.Data()["email"].(string)
 	if email == "" {
+		// signInEmail is written at sign-up, so every account created by the
+		// app can be mailed even when no contact email was captured.
+		email, _ = snap.Data()["signInEmail"].(string)
+	}
+	if email == "" {
+		// Last resort for profiles that predate signInEmail: the Firebase Auth
+		// record, which always has the address they sign in with.
+		email = authEmailForUID(ctx, uid)
+	}
+	if email == "" {
+		slog.Warn("email skipped: account has no address", "template", template, "uid", uid)
 		return false
 	}
 

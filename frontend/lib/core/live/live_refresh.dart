@@ -3,9 +3,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// How often server-backed screens refetch while the app is open.
-const liveRefreshInterval = Duration(seconds: 15);
-
 /// Foreground/background state of the app, kept up to date by
 /// [AppLifecycleObserver] at the root of the widget tree — Riverpod has no
 /// provider-native way to read it.
@@ -13,53 +10,35 @@ final appLifecycleStateProvider = StateProvider<AppLifecycleState>(
   (ref) => AppLifecycleState.resumed,
 );
 
-/// One heartbeat for the whole app.
+/// The one remaining "refresh because time passed" signal.
 ///
-/// Every provider that reads state over the function API `watch`es this and
-/// therefore recomputes on each tick. Before this existed, those screens only
-/// refetched on pull-to-refresh or after the user's own mutation, so a change
-/// made elsewhere — an admin verifying a DBS check, a nursery approving an
-/// applicant, an invoice being generated — stayed invisible until the app was
-/// restarted or the account signed out and back in.
+/// This used to be a 15-second poll that every server-backed provider rode,
+/// which meant the profile, subscriptions, courses and shift screens reloaded
+/// themselves every few seconds whether anything had changed or not — the
+/// spinner was on screen more often than the data. It no longer polls.
 ///
-/// Firestore-backed screens (shift detail, notifications, chat) are NOT wired
-/// to this: they already stream, and re-subscribing them every tick would be
-/// pure waste.
+/// Refetches now come from the data itself: [firestoreDocumentChangesProvider]
+/// and [firestoreCollectionChangesProvider] in app/providers.dart turn a
+/// Firestore write into a targeted refetch of the one provider that renders
+/// it, so a change made elsewhere still appears without the user reloading
+/// anything and without everything else being rebuilt.
 ///
-/// The timer only runs while the app is in the foreground — a phone in
-/// someone's pocket must not keep polling — and resuming jumps the queue with
-/// an immediate tick, so coming back to the app never shows a stale screen for
-/// a full interval.
+/// What is left here is the single moment a plain refetch is genuinely wanted:
+/// coming back to the app after time away, where the screen may have been
+/// sitting in memory for hours. It deliberately emits nothing on start-up —
+/// every provider has just loaded, so firing then would double every first
+/// load for no benefit.
 final liveTickProvider = StreamProvider<int>((ref) {
   final controller = StreamController<int>();
   var tick = 0;
-  Timer? timer;
 
-  void start() => timer ??= Timer.periodic(liveRefreshInterval, (_) {
-        controller.add(++tick);
-      });
-  void stop() {
-    timer?.cancel();
-    timer = null;
-  }
-
-  if (ref.read(appLifecycleStateProvider) == AppLifecycleState.resumed) {
-    start();
-  }
-
-  ref.listen(appLifecycleStateProvider, (_, next) {
-    if (next == AppLifecycleState.resumed) {
+  ref.listen(appLifecycleStateProvider, (previous, next) {
+    if (next == AppLifecycleState.resumed && previous != AppLifecycleState.resumed) {
       controller.add(++tick);
-      start();
-    } else {
-      stop();
     }
   });
 
-  ref.onDispose(() {
-    stop();
-    controller.close();
-  });
+  ref.onDispose(controller.close);
 
   return controller.stream;
 });

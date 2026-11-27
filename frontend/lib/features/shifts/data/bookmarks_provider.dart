@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/providers.dart';
-import '../../../core/live/live_refresh.dart';
 import '../domain/shift.dart';
 
 class BookmarkedShiftsNotifier extends StateNotifier<Set<String>> {
@@ -25,9 +24,9 @@ final bookmarkedShiftIdsProvider =
 
 /// Returns full Shift models for all bookmarked shift IDs
 final savedShiftsListProvider = FutureProvider.autoDispose<List<Shift>>((ref) async {
-  // Rides the live heartbeat so a saved shift that has since been filled or
-  // cancelled stops looking available.
-  ref.watch(liveTickProvider);
+  // Refetched on pull-to-refresh and whenever the tab is reopened; the open
+  // shifts feed is already a live Firestore stream, so a saved shift that has
+  // since been filled stops appearing without a polling loop.
   final ids = ref.watch(bookmarkedShiftIdsProvider);
   if (ids.isEmpty) return const [];
 

@@ -4,37 +4,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('the heartbeat ticks while resumed and pauses in the background',
+  testWidgets('the heartbeat only ticks when the app comes back to the foreground',
       (tester) async {
     final container = ProviderContainer();
 
     final ticks = <int>[];
     container.listen(liveTickProvider, (_, next) => next.whenData(ticks.add));
 
-    // Foreground: one tick per interval, which is what makes every provider
-    // watching it refetch server state.
-    await tester.pump(liveRefreshInterval);
-    await tester.pump(liveRefreshInterval);
-    expect(ticks, [1, 2]);
+    // Nothing on start-up: every provider has just loaded, and a tick here
+    // would double the first load of each one.
+    await tester.pump(const Duration(seconds: 30));
+    expect(ticks, isEmpty);
 
-    // Backgrounded: the timer stops, so a phone in a pocket is not polling.
+    // Still no polling while the app sits in the foreground. Screens update
+    // from their own Firestore change listeners, not from elapsed time.
+    await tester.pump(const Duration(minutes: 5));
+    expect(ticks, isEmpty);
+
+    // Backgrounding does not tick either.
     container.read(appLifecycleStateProvider.notifier).state =
         AppLifecycleState.paused;
-    await tester.pump(liveRefreshInterval);
-    await tester.pump(liveRefreshInterval);
-    expect(ticks, [1, 2]);
+    await tester.pump(const Duration(minutes: 1));
+    expect(ticks, isEmpty);
 
-    // Resuming jumps the queue with an immediate tick, so coming back to the
-    // app does not show a stale screen for a whole interval.
+    // Coming back after time away refetches once, so a screen that was left
+    // open for hours is not showing stale state.
     container.read(appLifecycleStateProvider.notifier).state =
         AppLifecycleState.resumed;
     await tester.pump();
-    expect(ticks, [1, 2, 3]);
-    await tester.pump(liveRefreshInterval);
-    expect(ticks, [1, 2, 3, 4]);
+    expect(ticks, [1]);
 
-    // Disposing the container stops the timer; leaving it running would fail
-    // the test framework's pending-timer check.
+    await tester.pump(const Duration(minutes: 1));
+    expect(ticks, [1]);
+
     container.dispose();
   });
 }

@@ -49,8 +49,8 @@ final appUpdateStatusProvider = FutureProvider<AppUpdateInfo>((ref) async {
       ),
     );
     await remoteConfig.setDefaults({
-      'latest_version_code': installedBuild,
-      'min_supported_version_code': 1,
+      'latest_version_code': 18,
+      'min_supported_version_code': 15,
       'download_url': _defaultDownloadUrl,
     });
 

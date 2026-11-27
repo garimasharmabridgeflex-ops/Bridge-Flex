@@ -121,6 +121,16 @@
     .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--slate-blue); box-shadow: 0 0 0 3px rgba(37,99,235,0.12); }
     .form-textarea { min-height: 140px; resize: vertical; line-height: 1.5; }
     .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    /* Email composer helper: the available-variable chips an administrator
+       clicks to insert, and the live preview of what the recipient reads. */
+    .var-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .var-chip { cursor: pointer; border: 1px solid var(--border); background: var(--slate-blue-light); color: var(--slate-blue); border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 700; font-family: 'JetBrains Mono', monospace; line-height: 1.5; }
+    .var-chip:hover { background: var(--slate-blue); color: white; border-color: var(--slate-blue); }
+    .compose-preview { margin-top: 6px; border: 1px dashed var(--border); border-radius: 10px; padding: 12px; background: #F8FAFC; font-size: 12.5px; line-height: 1.55; color: var(--text); word-break: break-word; min-height: 44px; }
+    /* The body keeps its own line breaks; the button then sits on its own line
+       below, the way the mailer appends it. */
+    .compose-preview > #compose-preview-text { display: block; white-space: pre-wrap; }
+    .compose-preview .pv-cta { display: inline-block; margin-top: 10px; background: var(--slate-blue); color: white; border-radius: 8px; padding: 7px 14px; font-weight: 700; font-size: 12px; }
     /* Multi-part editors (courses): a heading per part, a bordered card per
        repeatable row. */
     .editor-heading { font-size: 13px; font-weight: 800; color: var(--oxford); margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--border); }
@@ -408,6 +418,10 @@ const FIREBASE_CONFIG = {
   appId: "1:288297326448:web:1e44d9230d353911e3e1b5"
 };
 
+// Where {{appUrl}} and a button with no destination point. Kept in step with
+// appHomeURL in services/core/emailtemplates.go.
+const APP_HOME_URL = 'https://kvision-503115.web.app';
+
 const state = {
   token: null,
   tab: 'dashboard',
@@ -427,6 +441,7 @@ const state = {
   training: [],
   company: {},
   cancellation: null,
+  composeUid: null,
   refreshing: false
 };
 
@@ -664,61 +679,24 @@ function openModal(title, bodyHtml, footerHtml, subtitle = '', narrow = false) {
 function closeModal() {
   document.getElementById('modal').classList.remove('open');
 }
+document.getElementById('modal').addEventListener('click', (e) => {
+  if (e.target.id === 'modal') closeModal();
+});
 
-// Comms tab handlers
-function openTemplateEditor(slug) {
-  const body = `\n    <div class="stack">\n      <div class="form-group">\n        <label class="form-label" for="template-name">Name</label>\n        <input class="form-input" id="template-name" placeholder="Payment receipt…">\n      </div>\n      <div class="form-group" style="margin-bottom:8px;">\n        <label class="form-label" for="template-slug">Slug</label>\n        <input class="form-input" id="template-slug" placeholder="payment-received">\n      </div>\n      <div class="form-group" style="margin-bottom:8px;">\n        <label class="form-label" for="template-body">Body (Markdown)</label>\n        <textarea class="form-input" id="template-body" rows="4" placeholder="Hi {{name}}, your payment has been received…">\n      </textarea>\n      </div>\n      <div>\n        <button class="btn btn-emerald" onclick="saveTemplate(this)">Save template</button>\n        <button class="btn btn-outline" onclick="closeTemplateEditor()">Cancel</button>\n      </div>\n    </div>\n  `;
-  openModal('Template editor', body, '', 'Comms');
-}
-
-function closeTemplateEditor() {
-  closeModal();
-}
-
-function saveTemplate(button) {
-  const name = document.getElementById('template-name').value;
-  const slug = document.getElementById('template-slug').value;
-  const body = document.getElementById('template-body').value;
-  if (!name || !slug) return showToast('Name and slug required', 'error');
-  api('SaveEmailTemplate', { name, slug, body }).then(() => {
-    showToast('Template saved', 'success');
-    closeTemplateEditor();
-    renderComms();
-  });
-}
-
-function deleteTemplate(slug) {
-  if (!confirm('Delete template ' + slug + '?')) return;
-  api('DeleteEmailTemplate', { slug }).then(() => {
-    showToast('Template deleted', 'success');
-    renderComms();
-  });
-}
-
-function sendAdminNotification(button) {
-
+// Every console action wraps its async body in this: the click is acknowledged
+// immediately (spinner + disabled), any background refresh already in flight
+// is invalidated, and a thrown API error becomes a toast instead of an
+// unhandled rejection in the browser console.
+function withBusy(button, fn) {
   return async (...args) => {
-    // Starting an action invalidates every refresh already in flight: a
-    // silent tick that began before the save would otherwise finish after it
-    // and paint stale data over the fresh result — which is exactly what made
-    // Settings saves look like they silently reverted. Every renderer checks
-    // renderGeneration after its awaits and bails when superseded.
     renderGeneration++;
-
-    const audience = document.getElementById('notify-audience')?.value || 'all';
-    const title = document.getElementById('notify-title')?.value || '';
-    const body = document.getElementById('notify-body')?.value || '';
-    if (!title || !body) return showToast('Title and body required', 'error');
-
-    api('SendAdminNotification', { audience, title, body }).then((res) => {
-      showToast('Notification sent', 'success');
-      closeCommsModal();
-    });
+    const original = button.innerHTML;
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner"></span> Working…';
+    try { await fn(...args); }
+    catch (err) { showToast(err.message || String(err), 'error'); }
+    finally { button.disabled = false; button.innerHTML = original; }
   };
-}
-
-function closeCommsModal() {
-  closeModal();
 }
 
 /* ------------------------------------------------------------------ *
@@ -1248,6 +1226,11 @@ async function openPractitioner(uid) {
     const docs = detail.documents || [];
     const required = Object.keys(CHECK_LABELS);
     const missing = required.filter(k => (checklist[k]?.result || 'pending') !== 'passed');
+    // Pending checks are signed off automatically when the administrator
+    // approves, so they are not a blocker. A check that was explicitly marked
+    // failed is: it has to be resolved by hand, never overwritten silently.
+    const pendingChecks = required.filter(k => (checklist[k]?.result || 'pending') === 'pending');
+    const failedChecks = required.filter(k => checklist[k]?.result === 'failed');
     const docRows = docs.length ? docs.map(d => `
       <tr>
         <td>${esc(d.type || 'document')}<div class="muted">${fmtDateTime(d.uploadedAt)}</div></td>
@@ -1257,8 +1240,15 @@ async function openPractitioner(uid) {
 
     const passed = required.filter(k => (checklist[k]?.result || 'pending') === 'passed').length;
     const pct = Math.round((passed / required.length) * 100);
-    const firstMissing = missing[0] ? CHECK_LABELS[missing[0]] : '';
     const docCount = docs.filter(d => d.status === 'pending').length;
+    const signOffCount = pendingChecks.length;
+    // One line that says what the next click actually does, instead of making
+    // the administrator infer it from a disabled button.
+    const stripHint = failedChecks.length
+      ? `${failedChecks.map(k => CHECK_LABELS[k]).join(', ')} failed — resolve before approving, or send the application back.`
+      : signOffCount
+        ? `Approving signs off the ${signOffCount} check${signOffCount === 1 ? '' : 's'} still pending as passed, and sets a 12-month recheck.`
+        : 'Every required check is recorded. Ready to approve.';
 
     openModal(
       p.name || 'Practitioner',
@@ -1275,9 +1265,7 @@ async function openPractitioner(uid) {
             <span class="muted">${docCount} document${docCount === 1 ? '' : 's'} to inspect</span>
           </div>
           <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${missing.length ? 'var(--amber)' : 'var(--emerald)'};"></div></div>
-          <div class="step-hint">${missing.length
-            ? `Next: ${esc(firstMissing)}${missing.length > 1 ? ` and ${missing.length - 1} more` : ''}. Approval is blocked until every required check is recorded.`
-            : 'All required checks are recorded. Step 3 is ready.'}</div>
+          <div class="step-hint">${esc(stripHint)}</div>
         </div>
 
         <div class="step">
@@ -1287,7 +1275,7 @@ async function openPractitioner(uid) {
             <div class="step-hint">Open each upload, then approve or reject that document.</div>
           </div>
         </div>
-        <dl class="info-grid">		  <dt>Email</dt><dd>${esc(p.email || '—')}${p.email && !detail.profileEmail ? ' <span class="badge badge-blue" title="Address they sign in with — the profile never captured one">sign-in</span>' : ''}</dd>
+        <dl class="info-grid">		  <dt>Email</dt><dd>${esc(p.email || p.signInEmail || '—')}${(p.email || p.signInEmail) && !detail.profileEmail ? ' <span class="badge badge-blue" title="Address they sign in with — the profile never captured one">sign-in</span>' : ''}</dd>
           <dt>Phone</dt><dd>${esc(p.phone || '—')}</dd>
           <dt>Location</dt><dd>${esc(p.city || p.postcode || '—')}</dd>
           <dt>Qualification</dt><dd>${esc((p.qualificationLevel || 'none').replace(/_/g, ' '))}</dd>
@@ -1303,7 +1291,7 @@ async function openPractitioner(uid) {
           <div class="step-num">2</div>
           <div>
             <div class="step-title">Record each check</div>
-            <div class="step-hint">Required checks block approval; optional ones are recorded but never block.</div>
+            <div class="step-hint">Optional. Anything still pending is signed off as passed when you approve in step 3, so you only need to touch a row to record something other than a clean pass.</div>
           </div>
         </div>
         <div id="checklist-rows">
@@ -1325,7 +1313,7 @@ async function openPractitioner(uid) {
           <input class="form-input" id="vetting-note" placeholder="e.g. Please re-upload a clearer certificate.">
         </div>
         <div class="inline-actions">
-          <button class="btn btn-emerald" ${missing.length ? 'disabled title="Record every required check first"' : ''} onclick="approveVetting('${esc(uid)}', this)">Approve practitioner</button>
+          <button class="btn btn-emerald" ${failedChecks.length ? 'disabled title="Resolve the failed check first"' : ''} onclick="approveVetting('${esc(uid)}', this, ${signOffCount ? 'true' : 'false'})">${signOffCount ? `Approve &amp; sign off ${signOffCount} check${signOffCount === 1 ? '' : 's'}` : 'Approve practitioner'}</button>
           <button class="btn btn-danger" onclick="rejectVetting('${esc(uid)}', this)">Send back for more information</button>
         </div>
       `,
@@ -1373,10 +1361,12 @@ async function saveChecklist(uid, button) {
   await run();
 }
 
-async function approveVetting(uid, button) {
+async function approveVetting(uid, button, markChecksPassed = false) {
   const run = withBusy(button, async () => {
-    await api('ApprovePractitionerVetting', { uid });
-    showToast('Practitioner approved — DBS marked checked by K Flex', 'success');
+    await api('ApprovePractitionerVetting', { uid, markChecksPassed });
+    showToast(markChecksPassed
+      ? 'Practitioner approved — pending checks signed off and DBS marked checked by K Flex'
+      : 'Practitioner approved — DBS marked checked by K Flex', 'success');
     closeModal();
     await loadCore();
     await renderPractitioners();
@@ -1630,12 +1620,77 @@ function clearNurseryFilters() {
 // account, through the same send-email queue as every transactional message.
 // The recipient address is shown but not editable — it comes from the profile,
 // so a typo in the console cannot silently mail a stranger.
+
+// The tokens the mailer actually resolves on this path (see sendUserEmail in
+// services/core/adminconsole.go). Each is a real button rather than a line of
+// documentation nobody reads: clicking one inserts it at the caret.
+const MESSAGE_VARIABLES = [
+  { token: '{{first_name}}', label: 'First name' },
+  { token: '{{name}}', label: 'Full name' },
+  { token: '{{appUrl}}', label: 'App link' }
+];
+
+// The chips markup, shared by every composer so the same three placeholders are
+// offered everywhere they resolve — the per-user email, the broadcast email and
+// the push notification.
+function variableChips(elementId) {
+  return MESSAGE_VARIABLES.map(v =>
+    `<button type="button" class="var-chip" onclick="insertVariable('${elementId}', '${v.token}')">${esc(v.token)}<span class="muted" style="font-family:inherit; font-weight:600;"> · ${esc(v.label)}</span></button>`
+  ).join('');
+}
+
+function composeUser() {
+  return (state.users || []).find(u => u.uid === state.composeUid) || {};
+}
+
+function insertVariable(elementId, token) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  const start = el.selectionStart ?? el.value.length;
+  const end = el.selectionEnd ?? el.value.length;
+  el.value = el.value.slice(0, start) + token + el.value.slice(end);
+  el.selectionStart = el.selectionEnd = start + token.length;
+  el.focus();
+  refreshComposePreview();
+}
+
+// The preview is the point of the helper: an administrator sees the greeting
+// and the button resolved before anything is sent, instead of finding out from
+// the inbox that a placeholder was spelled wrong.
+function refreshComposePreview() {
+  const bodyEl = document.getElementById('compose-body');
+  const textEl = document.getElementById('compose-preview-text');
+  const cta = document.getElementById('compose-preview-cta');
+  if (!bodyEl || !textEl || !cta) return;
+
+  const user = composeUser();
+  const fullName = (user.name || '').trim() || 'there';
+  const first = fullName === 'there' ? 'there' : fullName.split(/\s+/)[0];
+  const ctaLabel = document.getElementById('compose-cta-label')?.value.trim() || '';
+  const ctaUrl = document.getElementById('compose-cta-url')?.value.trim() || '';
+
+  const resolved = bodyEl.value
+    .replace(/\{\{\s*first[_-]?name\s*\}\}/gi, first)
+    .replace(/\{\{\s*name\s*\}\}/gi, fullName)
+    .replace(/\{\{\s*appUrl\s*\}\}/gi, APP_HOME_URL)
+    .replace(/\{\{\s*ctaLabel\s*\}\}/gi, ctaLabel)
+    .replace(/\{\{\s*ctaUrl\s*\}\}/gi, ctaUrl || APP_HOME_URL);
+
+  // The text node and the button are siblings, each written in place: replacing
+  // the container's whole content would drop the button element and leave the
+  // next keystroke with nothing to update.
+  textEl.textContent = resolved.trim() || 'Nothing typed yet.';
+  cta.textContent = ctaLabel;
+  cta.style.display = ctaLabel ? 'inline-block' : 'none';
+}
+
 function openEmailComposer(uid) {
   const user = (state.users || []).find(u => u.uid === uid) || {};
   if (!user.email) {
     showToast('This account has no email address on file', 'error');
     return;
   }
+  state.composeUid = uid;
   openModal(
     'Email ' + (user.name || 'account'),
     `
@@ -1646,8 +1701,23 @@ function openEmailComposer(uid) {
       </div>
       <div class="form-group">
         <label class="form-label" for="compose-body">Message</label>
-        <textarea class="form-textarea" id="compose-body" style="min-height:180px;" placeholder="Hello — we still need a clearer copy of your DBS certificate. You can upload it in the app under Profile → Documents."></textarea>
-        <div class="form-hint">Plain text. Blank lines become paragraphs — no markup is sent.</div>
+        <textarea class="form-textarea" id="compose-body" style="min-height:170px;"
+          oninput="refreshComposePreview()"
+          placeholder="Hi — we still need a clearer copy of your DBS certificate. You can upload it in the app under Profile → Documents."></textarea>
+        <div class="form-hint">Formatted text is supported: **bold**, lists, and [links](https://…).</div>
+        <div class="var-chips" title="Click to insert at the cursor">${variableChips('compose-body')}</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="compose-cta-label">Button (optional)</label>
+        <div class="form-row">
+          <input class="form-input" id="compose-cta-label" placeholder="Button text, e.g. Upload your DBS" oninput="refreshComposePreview()">
+          <input class="form-input" id="compose-cta-url" placeholder="https://… — blank links to the app" oninput="refreshComposePreview()">
+        </div>
+        <div class="form-hint">Leave both blank to send the message without a button.</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Preview — what they will read</label>
+        <div class="compose-preview"><span id="compose-preview-text"></span><span id="compose-preview-cta" class="pv-cta" style="display:none;"></span></div>
       </div>
       <div id="compose-error" style="display:none; padding:9px 12px; background:var(--rose-bg); border:1px solid #FECACA; color:var(--rose); border-radius:10px; font-size:12px; font-weight:600;"></div>
     `,
@@ -1656,11 +1726,14 @@ function openEmailComposer(uid) {
     'Goes through the platform mailer',
     true
   );
+  refreshComposePreview();
 }
 
 async function sendComposedEmail(uid, button) {
   const subject = document.getElementById('compose-subject').value.trim();
   const body = document.getElementById('compose-body').value.trim();
+  const ctaLabel = document.getElementById('compose-cta-label').value.trim();
+  const ctaUrl = document.getElementById('compose-cta-url').value.trim();
   const errorBox = document.getElementById('compose-error');
   errorBox.style.display = 'none';
   if (!subject || !body) {
@@ -1668,9 +1741,14 @@ async function sendComposedEmail(uid, button) {
     errorBox.style.display = 'block';
     return;
   }
+  if (ctaUrl && !/^https?:\/\//i.test(ctaUrl)) {
+    errorBox.innerText = 'The button link must start with http:// or https://.';
+    errorBox.style.display = 'block';
+    return;
+  }
   const run = withBusy(button, async () => {
     try {
-      await api('SendUserEmail', { uid, subject, body });
+      await api('SendUserEmail', { uid, subject, body, ctaLabel, ctaUrl });
       closeModal();
       showToast('Email queued for delivery', 'success');
     } catch (err) {
@@ -2129,7 +2207,7 @@ async function emailInvoice(invoiceId, button) {
 async function runStripeSyncNow(button) {
   const run = withBusy(button, async () => {
     const result = await api('RunStripeSync', {});
-    showToast(`Stripe checked ${result.checked} invoice(s) · ${result.markedPaid} marked paid · ${result.stillOpen} still open`, 'success');
+    showToast(`Stripe checked ${result.checked} invoice(s) · ${result.mirrored || 0} payment link(s) created · ${result.markedPaid} marked paid · ${result.stillOpen} still open`, 'success');
     await renderInvoices();
   });
   await run();
@@ -2569,6 +2647,26 @@ async function markPayrollPaid(periodId, button) {
     await api('MarkPayrollPeriodPaid', { periodId });
     showToast('Payroll period marked paid', 'success');
     closeModal();
+    await renderPayroll();
+  });
+  await run();
+}
+
+// One request settles every outstanding period and queues a payslip email per
+// practitioner. The backend reports per-period failures instead of aborting,
+// so the toast leads with what succeeded and mentions anything that did not.
+async function markAllPayrollPaid(button) {
+  if (!confirm('Mark every unpaid payroll period as paid and email the payslips?')) return;
+  const run = withBusy(button, async () => {
+    const res = await api('MarkPayrollPeriodsPaid', {});
+    const periods = res.periods ?? 0;
+    const emails = res.emailsSent ?? 0;
+    const failed = res.failed ?? 0;
+    const detail = failed ? ` · ${failed} could not be settled` : '';
+    showToast(
+      `${periods} period${periods === 1 ? '' : 's'} marked paid · ${emails} payslip email${emails === 1 ? '' : 's'} queued${detail}`,
+      failed ? 'error' : 'success'
+    );
     await renderPayroll();
   });
   await run();
@@ -3317,19 +3415,11 @@ async function renderSettings(silent = false) {
 async function renderComms(silent = false) {
   const gen = renderGeneration;
   const el = document.getElementById('tab-comms');
+  const hasContent = !!el.querySelector('.panel');
   if (!silent) el.innerHTML = `<div class="panel"><div class="panel-body"><span class="spinner"></span> Loading comms…</div></div>`;
-  let fetched;
+  let templates = [];
   try {
-    const [mail, automation, templates] = await Promise.all([
-      api('GetMailSettings').catch(() => null),
-      api('GetAutomationSettings').catch(() => null),
-      api('ListEmailTemplates').catch(() => ({ templates: [] }))
-    ]);
-    fetched = {
-      mail,
-      automation,
-      templates: templates.templates || []
-    };
+    templates = (await api('ListEmailTemplates')).templates || [];
   } catch (err) {
     if (silent && hasContent) return;
     el.innerHTML = `<div class="panel"><div class="empty">${esc(err.message)}</div></div>`;
@@ -3338,66 +3428,316 @@ async function renderComms(silent = false) {
 
   if (gen !== renderGeneration) return;
 
-  state.commsSnapshot = JSON.stringify(fetched);
-  state.mail = fetched.mail;
-  state.automation = fetched.automation;
-  state.templates = fetched.templates;
+  // A silent tick must not rebuild the form under an administrator mid-message.
+  const snapshot = JSON.stringify(templates);
+  if (silent && snapshot === state.commsSnapshot && hasContent) return;
+  state.commsSnapshot = snapshot;
+  state.templates = templates;
 
-  // Badge: how many templates are in use / total
   const tplBadge = document.getElementById('badge-templates');
-  if (tplBadge) tplBadge.textContent = String(fetched.templates.length);
+  if (tplBadge) tplBadge.textContent = String(templates.length);
   if (tplBadge) tplBadge.style.display = '';
 
-  const tplTable = `
-    <div class="stack">
-      <div style="margin-bottom:12px;">
-        <button class="btn btn-outline btn-sm" onclick="openTemplateEditor()">Create template</button>
-        <span class="form-hint" style="margin-left:8px;">(Markdown supported)</span>
+  const templateOptions = templates
+    .map(t => `<option value="${esc(t.slug)}">${esc(t.name || t.slug)}</option>`)
+    .join('');
+
+  el.innerHTML = `
+    <div class="panel">
+      <div class="panel-head">
+        <div><h3>Send an email</h3><p>Markdown is rendered into the branded email shell. Start from a saved template or write from scratch.</p></div>
+        <span class="badge badge-blue">${templates.length} template${templates.length === 1 ? '' : 's'}</span>
       </div>
-      <table style="width:100%; border-collapse:collapse; margin-top:12px;">
-        <thead><tr><th style="padding:6px; text-align:left; font-size:12px; color:#64748B;">Name</th><th style="padding:6px; text-align:left; font-size:12px; color:#64748B;">Slug</th><th style="padding:6px; text-align:right; font-size:12px; color:#64748B;">Actions</th></tr></thead>
-        <tbody>
-          ${fetched.templates.map(t => `
-            <tr style="border-bottom:1px solid #F1F5F9;">
-              <td style="padding:8px; font-size:13px;">${esc(t.name || '—')}</td>
-              <td style="padding:8px; font-size:12px; color:#64748B;">${esc(t.slug || '—')}</td>
-              <td style="padding:8px; text-align:right; white-space:nowrap;">
-                <button class="btn btn-link text-primary btn-xs" onclick="event.stopPropagation(); openTemplateEditor('${esc(t.slug)}')">Edit</button>
-                <button class="btn btn-link text-danger btn-xs" onclick="event.stopPropagation(); deleteTemplate('${esc(t.slug)}')">Delete</button>
-              </td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="email-audience">Audience</label>
+            <select class="form-select" id="email-audience">
+              <option value="all">Everyone</option>
+              <option value="nursery">Nurseries only</option>
+              <option value="staff">Practitioners only</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="email-template">Start from a template</label>
+            <select class="form-select" id="email-template" onchange="applyEmailTemplate()">
+              <option value="">Blank message</option>
+              ${templateOptions}
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="email-subject">Subject</label>
+          <input class="form-input" id="email-subject" maxlength="160" placeholder="A quick update from K Flex">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="email-body">Message (Markdown)</label>
+          <textarea class="form-textarea" id="email-body" placeholder="**Bold**, *italic*, [links](https://…) and blank lines for paragraphs."></textarea>
+          <div class="form-hint">Headings, bold, lists, links and images are supported. Delivery goes through the same mailer as invoices and reminders.</div>
+          <div class="var-chips" title="Click to insert at the cursor">${variableChips('email-body')}</div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="email-cta-label">Button label (optional)</label>
+            <input class="form-input" id="email-cta-label" maxlength="40" placeholder="Open K Flex">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="email-cta-url">Button URL (optional)</label>
+            <input class="form-input" id="email-cta-url" placeholder="https://kvision-503115.web.app">
+          </div>
+        </div>
+        <label class="check-row" style="margin-bottom:14px;"><input type="checkbox" id="email-send-copy"> Also send a copy to my admin address</label>
+        <div class="inline-actions">
+          <button class="btn btn-emerald" onclick="sendAdminEmailBroadcast(this)">Send email</button>
+          <button class="btn btn-outline" onclick="clearEmailComposer()">Clear</button>
+        </div>
+        <p class="form-hint" style="margin-top:10px;">Messages are queued, not sent in the request. The console reports how many accounts had no address on file.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h3>Send a push notification</h3><p>Writes an in-app notification for the audience you pick and pushes it to their phones. Add a link and tapping the notification opens it.</p></div>
+      </div>
+      <div class="panel-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="notify-audience">Audience</label>
+            <select class="form-select" id="notify-audience">
+              <option value="all">Everyone</option>
+              <option value="nursery">Nurseries only</option>
+              <option value="staff">Practitioners only</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="notify-link">Link (optional)</label>
+            <input class="form-input" id="notify-link" placeholder="/shifts or https://…">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="notify-title">Title</label>
+          <input class="form-input" id="notify-title" maxlength="80" placeholder="Important update for all users">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="notify-body">Message</label>
+          <textarea class="form-textarea" id="notify-body" rows="3" placeholder="Hi {{first_name}}, the app will be unavailable this Sunday while we upgrade…"></textarea>
+          <div class="form-hint">Sent to each person with their own name filled in. Plain text — it is shown as the notification body, so no Markdown.</div>
+          <div class="var-chips" title="Click to insert at the cursor">${variableChips('notify-body')}</div>
+        </div>
+        <div class="inline-actions">
+          <button class="btn btn-emerald" onclick="sendAdminNotification(this)">Send notification</button>
+          <button class="btn btn-outline" onclick="clearNotificationComposer()">Clear</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div><h3>Email templates</h3><p>Reusable messages for payments, greetings, document chases and re-checks. Editing one changes every future send that uses it.</p></div>
+        <button class="btn btn-emerald btn-sm" onclick="openTemplateEditor()">New template</button>
+      </div>
+      <div class="panel-body tight table-scroll">
+        <table>
+          <thead><tr><th>Name</th><th>Subject</th><th>Category</th><th>Updated</th><th></th></tr></thead>
+          <tbody>
+            ${templates.length ? templates.map(t => `
+              <tr>
+                <td><strong>${esc(t.name || '—')}</strong><div class="muted mono">${esc(t.slug || '—')}</div></td>
+                <td>${esc(t.subject || '—')}</td>
+                <td>${t.category ? `<span class="badge badge-grey">${esc(t.category)}</span>` : '—'}${t.system ? ' <span class="badge badge-blue">built-in</span>' : ''}</td>
+                <td>${fmtDate(t.updatedAt)}</td>
+                <td style="text-align:right; white-space:nowrap;">
+                  <button class="btn btn-outline btn-sm" onclick="openTemplateEditor('${esc(t.slug)}')">Edit</button>
+                  ${t.system ? '' : `<button class="btn btn-outline btn-sm" onclick="deleteTemplate('${esc(t.slug)}', this)">Delete</button>`}
+                </td>
+              </tr>`).join('') : '<tr><td colspan="5" class="empty">No templates yet — create one to get started.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
+}
 
-  const notifySection = `
-    <div class="stack" style="margin-top:24px;">
-      <div class="form-group" style="margin-bottom:8px;">
-        <label class="form-label" for="notify-audience">Audience</label>
-        <select class="form-input" id="notify-audience">
-          <option value="all">Everyone</option>
-          <option value="nursery">Nurseries only</option>
-          <option value="staff">Practitioners only</option>
-        </select>
-      </div>
-      <div class="form-group" style="margin-bottom:8px;">
-        <label class="form-label" for="notify-title">Title</label>
-        <input class="form-input" id="notify-title" maxlength="80" placeholder="Important update for all users">
-      </div>
-      <div class="form-group" style="margin-bottom:8px;">
-        <label class="form-label" for="notify-body">Message (Markdown)</label>
-        <textarea class="form-input" id="notify-body" rows="3" placeholder="The app will be unavailable this Sunday while we upgrade…"></textarea>
-      </div>
-      <div>
-        <button class="btn btn-emerald" onclick="sendAdminNotification(this)">Send notification</button>
-        <button class="btn btn-outline" onclick="closeCommsModal()">Cancel</button>
-      </div>
-    </div>
-  `;
+/* ------------------------------------------------------------------ *
+ * Comms composers
+ * ------------------------------------------------------------------ */
+function applyEmailTemplate() {
+  const slug = document.getElementById('email-template')?.value || '';
+  const tpl = (state.templates || []).find(t => t.slug === slug);
+  if (!tpl) return;
+  const set = (id, value) => {
+    const field = document.getElementById(id);
+    if (field) field.value = value || '';
+  };
+  set('email-subject', tpl.subject);
+  set('email-body', tpl.bodyMarkdown);
+  set('email-cta-label', tpl.ctaLabel);
+  set('email-cta-url', tpl.ctaUrl);
+}
 
-  el.innerHTML = tplTable + notifySection;
+function clearEmailComposer() {
+  ['email-subject', 'email-body', 'email-cta-label', 'email-cta-url'].forEach(id => {
+    const field = document.getElementById(id);
+    if (field) field.value = '';
+  });
+  const template = document.getElementById('email-template');
+  if (template) template.value = '';
+  const copy = document.getElementById('email-send-copy');
+  if (copy) copy.checked = false;
+}
+
+async function sendAdminEmailBroadcast(button) {
+  const role = document.getElementById('email-audience').value;
+  const templateSlug = document.getElementById('email-template').value;
+  const subject = document.getElementById('email-subject').value.trim();
+  const bodyMarkdown = document.getElementById('email-body').value.trim();
+  const ctaLabel = document.getElementById('email-cta-label').value.trim();
+  const ctaUrl = document.getElementById('email-cta-url').value.trim();
+  const sendCopy = document.getElementById('email-send-copy').checked;
+  if (!subject || !bodyMarkdown) {
+    showToast('A subject and message are required', 'error');
+    return;
+  }
+
+  const run = withBusy(button, async () => {
+    const payload = { role, subject, bodyMarkdown, sendCopy };
+    if (templateSlug) payload.templateSlug = templateSlug;
+    if (ctaLabel) payload.ctaLabel = ctaLabel;
+    if (ctaUrl) payload.ctaUrl = ctaUrl;
+    const res = await api('SendAdminEmail', payload);
+    const queued = res.queued ?? res.targeted ?? 0;
+    const missing = res.noAddress ? ` · ${res.noAddress} had no address` : '';
+    showToast(`Queued for ${queued} recipient${queued === 1 ? '' : 's'}${missing}`, 'success');
+    clearEmailComposer();
+  });
+  await run();
+}
+
+function clearNotificationComposer() {
+  ['notify-title', 'notify-body', 'notify-link'].forEach(id => {
+    const field = document.getElementById(id);
+    if (field) field.value = '';
+  });
+}
+
+async function sendAdminNotification(button) {
+  const role = document.getElementById('notify-audience').value;
+  const title = document.getElementById('notify-title').value.trim();
+  const body = document.getElementById('notify-body').value.trim();
+  const link = document.getElementById('notify-link').value.trim();
+  if (!title || !body) {
+    showToast('Title and message are required', 'error');
+    return;
+  }
+
+  const run = withBusy(button, async () => {
+    const payload = { role, title, body };
+    if (link) payload.link = link;
+    const res = await api('SendAdminNotification', payload);
+    const sent = res.sent ?? res.targeted ?? 0;
+    showToast(`Notification sent to ${sent} account${sent === 1 ? '' : 's'}`, 'success');
+    clearNotificationComposer();
+  });
+  await run();
+}
+
+function openTemplateEditor(slug) {
+  const tpl = slug ? (state.templates || []).find(t => t.slug === slug) : null;
+  const editing = !!tpl;
+  const value = key => esc(tpl?.[key] ?? '');
+  openModal(
+    editing ? 'Edit template' : 'New template',
+    `
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="template-name">Name</label>
+          <input class="form-input" id="template-name" value="${value('name')}" placeholder="Payment receipt">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="template-slug">Slug</label>
+          <input class="form-input" id="template-slug" value="${value('slug')}" placeholder="payment-received" ${editing ? 'readonly' : ''}>
+          <div class="form-hint">${editing ? 'Slugs are immutable — delete and recreate to rename.' : 'Lower-case id the mail service uses, e.g. payment-received.'}</div>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="template-subject">Subject</label>
+          <input class="form-input" id="template-subject" value="${value('subject')}" placeholder="Your payment has been received">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="template-category">Category</label>
+          <input class="form-input" id="template-category" value="${value('category')}" placeholder="payments">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="template-body">Body (Markdown)</label>
+        <textarea class="form-textarea" id="template-body" placeholder="Hi {{name}}, your payment has been received…">${esc(tpl?.bodyMarkdown || '')}</textarea>
+        <div class="form-hint">Use {{name}} for the recipient's name. Markdown links, images and lists are rendered in the email.</div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="template-cta-label">Button label (optional)</label>
+          <input class="form-input" id="template-cta-label" value="${value('ctaLabel')}" maxlength="40" placeholder="View invoice">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="template-cta-url">Button URL (optional)</label>
+          <input class="form-input" id="template-cta-url" value="${value('ctaUrl')}" placeholder="https://…">
+        </div>
+      </div>
+      <label class="check-row"><input type="checkbox" id="template-essential" ${tpl?.essential ? 'checked' : ''}> Essential — send even when the recipient has muted non-essential email</label>
+    `,
+    `<button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+     <button class="btn btn-emerald" onclick="saveTemplate(this)">${editing ? 'Save changes' : 'Create template'}</button>`,
+    editing ? tpl.slug : 'Comms',
+    true
+  );
+}
+
+async function saveTemplate(button) {
+  const name = document.getElementById('template-name').value.trim();
+  const slug = document.getElementById('template-slug').value.trim();
+  const subject = document.getElementById('template-subject').value.trim();
+  const bodyMarkdown = document.getElementById('template-body').value.trim();
+  const category = document.getElementById('template-category').value.trim();
+  const ctaLabel = document.getElementById('template-cta-label').value.trim();
+  const ctaUrl = document.getElementById('template-cta-url').value.trim();
+  const essential = document.getElementById('template-essential').checked;
+  if (!name || !slug || !subject || !bodyMarkdown) {
+    showToast('Name, slug, subject and body are required', 'error');
+    return;
+  }
+
+  const run = withBusy(button, async () => {
+    await api('SaveEmailTemplate', {
+      name,
+      slug,
+      subject,
+      bodyMarkdown,
+      category,
+      ctaLabel,
+      ctaUrl,
+      essential
+    });
+    showToast(editingTemplateSlug() ? 'Template updated' : 'Template created', 'success');
+    closeModal();
+    await renderComms();
+  });
+  await run();
+}
+
+function editingTemplateSlug() {
+  const field = document.getElementById('template-slug');
+  return field && field.readOnly ? field.value : '';
+}
+
+async function deleteTemplate(slug, button) {
+  if (!confirm(`Delete template "${slug}"? This cannot be undone.`)) return;
+  const run = withBusy(button, async () => {
+    await api('DeleteEmailTemplate', { slug });
+    showToast('Template deleted', 'success');
+    await renderComms();
+  });
+  await run();
 }
 
 /* ------------------------------------------------------------------ *
@@ -3482,24 +3822,6 @@ async function toggleDiscountCode(code, active, button) {
   await run();
 }
 
-/* ------------------------------------------------------------------ *
- * Send a notification (owner brief §10 / §12)
- * ------------------------------------------------------------------ */
-async function sendAdminNotification(button) {
-  const role = document.getElementById('notify-target').value;
-  const title = document.getElementById('notify-title').value.trim();
-  const message = document.getElementById('notify-body').value.trim();
-  if (!title || !message) { showToast('Title and message are required', 'error'); return; }
-
-  const run = withBusy(button, async () => {
-    const res = await api('SendAdminNotification', { role, title, body: message });
-    showToast(`Notification sent to ${res.sent} account(s)`, 'success');
-    document.getElementById('notify-title').value = '';
-    document.getElementById('notify-body').value = '';
-  });
-  await run();
-}
-
 async function saveMailSettings(button) {
   const payload = {
     host: document.getElementById('mail-host').value.trim(),
@@ -3555,7 +3877,7 @@ async function runInvoicesNow(button) {
 async function reconcileStripeNow(button) {
   const run = withBusy(button, async () => {
     const result = await api('RunStripeSync', {});
-    showToast(`Checked ${result.checked} · ${result.markedPaid} marked paid · ${result.stillOpen} open · ${result.failed} failed`, 'success');
+    showToast(`Checked ${result.checked} · ${result.mirrored || 0} link(s) created · ${result.markedPaid} marked paid · ${result.stillOpen} open · ${result.failed} failed`, 'success');
     await renderSettings();
   });
   await run();

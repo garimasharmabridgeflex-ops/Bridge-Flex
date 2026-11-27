@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bridgeflex.bridgeflex_app",
+      "sha256_cert_fingerprints": [
+        "8A:69:18:7E:F3:15:7C:14:2D:FB:52:56:2E:8D:A2:F7:5C:07:3A:25:36:BB:31:5E:25:AC:92:5B:55:6B:B8:8B"
+      ]
+    }
+  }
+]

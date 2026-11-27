@@ -225,12 +225,19 @@ class AuthRepository {
         final ref = _firestore.collection('profiles').doc(uid);
         final snap = await ref.get();
         if (snap.exists) return;
+        // The sign-in email belongs on the profile: it is the one contact
+        // detail an account always has, and the admin views read it from
+        // here. It goes in its own field so a nursery's public `email`
+        // (their contact address) is never overwritten by it. Rules accept it
+        // only when it matches the caller's own token.
+        final signInEmail = _auth.currentUser?.email ?? '';
         await ref.set({
           'role': '',
           'name': name,
           'dbsStatus': 'unverified',
           'rating': {'average': 0, 'count': 0},
           'createdAt': FieldValue.serverTimestamp(),
+          if (signInEmail.isNotEmpty) 'signInEmail': signInEmail,
         });
       }).timeout(const Duration(seconds: 8));
     } catch (_) {

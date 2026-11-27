@@ -24,11 +24,16 @@ service cloud.firestore {
       allow read: if isOwner(uid);
 
       // S2: On create, allow only the fields auth_repository.dart writes today:
-      // role, name, dbsStatus: unverified, rating, createdAt, and later photoUrl.
-      // Require dbsStatus == 'unverified', suspended absent or false, and every trust field absent.
+      // role, name, dbsStatus: unverified, rating, createdAt, photoUrl, and
+      // signInEmail. signInEmail is the address the account registered with —
+      // the admin console needs it, and a profile without it is why
+      // practitioners were listed as "no email". It is kept separate from
+      // `email` (a nursery's public contact address) and must match the
+      // caller's own token, so it cannot be used to write someone else's.
       allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(['role', 'name', 'dbsStatus', 'rating', 'createdAt', 'photoUrl'])
+        && request.resource.data.keys().hasOnly(['role', 'name', 'dbsStatus', 'rating', 'createdAt', 'photoUrl', 'signInEmail'])
         && request.resource.data.dbsStatus == 'unverified'
+        && (!('signInEmail' in request.resource.data) || request.resource.data.signInEmail == request.auth.token.email)
         && (!('suspended' in request.resource.data) || request.resource.data.suspended == false)
         && !('identityVerified' in request.resource.data)
         && !('ofstedVerified' in request.resource.data)

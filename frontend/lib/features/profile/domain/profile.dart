@@ -257,6 +257,7 @@ class Profile {
     this.website = '',
     this.postcode = '',
     this.email = '',
+    this.signInEmail = '',
     this.shortDescription = '',
     this.facilities = const [],
     this.identityVerified = false,
@@ -318,6 +319,11 @@ class Profile {
   final String website;
   final String postcode;
   final String email;
+
+  /// The address the account signs in with. Separate from [email] so a
+  /// nursery's public contact address is never overwritten by it; shown to
+  /// admins because every account has one, even when no contact email exists.
+  final String signInEmail;
   final String shortDescription;
   final List<String> facilities;
   final bool identityVerified;
@@ -414,6 +420,7 @@ class Profile {
         website: json['website'] as String? ?? '',
         postcode: json['postcode'] as String? ?? '',
         email: json['email'] as String? ?? '',
+        signInEmail: json['signInEmail'] as String? ?? '',
         shortDescription: json['shortDescription'] as String? ?? '',
         facilities: (json['facilities'] as List?)?.cast<String>() ?? const [],
         identityVerified: json['identityVerified'] as bool? ?? false,

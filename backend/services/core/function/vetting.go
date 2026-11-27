@@ -235,6 +235,11 @@ func approvePractitionerVetting(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		UID string `json:"uid"`
+		// MarkChecksPassed is the console's one-click approval: the
+		// administrator has inspected the evidence and is signing off the
+		// whole required set at once, instead of setting nine dropdowns by
+		// hand before the Approve button will so much as enable.
+		MarkChecksPassed bool `json:"markChecksPassed,omitempty"`
 	}
 	if !httpjson.DecodeJSON(w, r, &req) {
 		return
@@ -263,6 +268,41 @@ func approvePractitionerVetting(w http.ResponseWriter, r *http.Request) {
 		_ = checkSnap.DataTo(&checklist)
 	}
 	missing := missingVettingChecks(checklist)
+	if len(missing) > 0 && req.MarkChecksPassed {
+		// Each check is still written individually, with the approver's UID and
+		// a timestamp, so the record says who signed off what rather than just
+		// that a button was pressed. A check already marked failed is left
+		// alone here — it stays failed and still blocks the approval below,
+		// because silently overwriting a failure is exactly the kind of thing
+		// a safeguarding record must never do.
+		signedOffAt := time.Now().UTC()
+		updates := map[string]any{"updatedAt": signedOffAt}
+		for _, check := range requiredVettingChecks {
+			if check.item(checklist).Result != CheckPending {
+				continue
+			}
+			updates[check.name] = VettingCheckItem{
+				Result:     CheckPassed,
+				CheckerUID: auth.UID(ctx),
+				CheckedAt:  &signedOffAt,
+				Note:       "Signed off on approval",
+			}
+		}
+		if _, err := db.Collection("vetting").Doc(req.UID).Set(ctx, updates, firestore.MergeAll); err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			return
+		}
+		_ = audit.WriteAudit(ctx, db, audit.Entry{
+			Action:    "approvePractitionerVetting.signOffAll",
+			TargetUID: req.UID,
+			Fields:    missing,
+		})
+		// Re-read so the blocking check below judges the record we just wrote.
+		if snap, err := db.Collection("vetting").Doc(req.UID).Get(ctx); err == nil && snap.Exists() {
+			_ = snap.DataTo(&checklist)
+		}
+		missing = missingVettingChecks(checklist)
+	}
 	if len(missing) > 0 {
 		httpjson.WriteError(w, http.StatusConflict, "VETTING_INCOMPLETE",
 			"Record every required vetting check before approving: "+strings.Join(missing, ", "))

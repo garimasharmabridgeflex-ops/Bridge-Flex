@@ -362,7 +362,7 @@ class _InvoicesScreenState extends ConsumerState<InvoicesScreen> {
                 ),
               const SizedBox(height: 6),
               const Text(
-                'Payment opens Stripe\u2019s hosted page. K Flex never stores card details.',
+                'Payment opens Stripe\u2019s hosted page. KFlex never stores card details.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
               ),

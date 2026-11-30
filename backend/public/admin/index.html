@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>K Flex — Operations Console</title>
+  <title>KFlex — Operations Console</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -283,7 +283,7 @@
   <div class="login-box">
     <div class="login-brand">
       <div class="logo-icon">K</div>
-      <h2 style="font-size: 20px; font-weight: 800; color: var(--oxford);">K Flex Operations Console</h2>
+      <h2 style="font-size: 20px; font-weight: 800; color: var(--oxford);">KFlex Operations Console</h2>
       <p class="muted" style="margin-top: 4px;">Sign in with an administrator account</p>
     </div>
     <div id="login-error" style="display:none; padding:10px 14px; background:var(--rose-bg); border:1px solid #FECACA; color:var(--rose); border-radius:10px; font-size:12px; margin-bottom:16px; font-weight:600;"></div>
@@ -308,7 +308,7 @@
       <div class="sidebar-header">
         <div class="brand-mark">K</div>
         <div class="brand-text">
-          <h1>K Flex</h1>
+          <h1>KFlex</h1>
           <p>Operations</p>
         </div>
       </div>
@@ -1305,7 +1305,7 @@ async function openPractitioner(uid) {
           <div class="step-num">3</div>
           <div>
             <div class="step-title">Decide</div>
-            <div class="step-hint">Approving marks the DBS as checked by K Flex and sets a 12-month recheck. Sending back needs a note.</div>
+            <div class="step-hint">Approving marks the DBS as checked by KFlex and sets a 12-month recheck. Sending back needs a note.</div>
           </div>
         </div>
         <div class="form-group" style="margin-bottom:12px;">
@@ -1365,8 +1365,8 @@ async function approveVetting(uid, button, markChecksPassed = false) {
   const run = withBusy(button, async () => {
     await api('ApprovePractitionerVetting', { uid, markChecksPassed });
     showToast(markChecksPassed
-      ? 'Practitioner approved — pending checks signed off and DBS marked checked by K Flex'
-      : 'Practitioner approved — DBS marked checked by K Flex', 'success');
+      ? 'Practitioner approved — pending checks signed off and DBS marked checked by KFlex'
+      : 'Practitioner approved — DBS marked checked by KFlex', 'success');
     closeModal();
     await loadCore();
     await renderPractitioners();
@@ -1697,7 +1697,7 @@ function openEmailComposer(uid) {
       <p class="muted" style="margin-bottom:12px;">Sending to <strong>${esc(user.email)}</strong>. It arrives from the platform mailer and is recorded in the audit log.</p>
       <div class="form-group">
         <label class="form-label" for="compose-subject">Subject</label>
-        <input class="form-input" id="compose-subject" placeholder="Action needed on your K Flex account">
+        <input class="form-input" id="compose-subject" placeholder="Action needed on your KFlex account">
       </div>
       <div class="form-group">
         <label class="form-label" for="compose-body">Message</label>
@@ -3273,7 +3273,7 @@ async function renderSettings(silent = false) {
           </div>
           <div class="form-group">
             <label class="form-label" for="mail-from-name">From name</label>
-            <input class="form-input" id="mail-from-name" value="${esc(state.mail?.fromName || 'K Flex')}">
+            <input class="form-input" id="mail-from-name" value="${esc(state.mail?.fromName || 'KFlex')}">
           </div>
         </div>
         <div class="divider"></div>
@@ -3477,7 +3477,7 @@ async function renderComms(silent = false) {
         </div>
         <div class="form-group">
           <label class="form-label" for="email-subject">Subject</label>
-          <input class="form-input" id="email-subject" maxlength="160" placeholder="A quick update from K Flex">
+          <input class="form-input" id="email-subject" maxlength="160" placeholder="A quick update from KFlex">
         </div>
         <div class="form-group">
           <label class="form-label" for="email-body">Message (Markdown)</label>
@@ -3488,7 +3488,7 @@ async function renderComms(silent = false) {
         <div class="form-row">
           <div class="form-group">
             <label class="form-label" for="email-cta-label">Button label (optional)</label>
-            <input class="form-input" id="email-cta-label" maxlength="40" placeholder="Open K Flex">
+            <input class="form-input" id="email-cta-label" maxlength="40" placeholder="Open KFlex">
           </div>
           <div class="form-group">
             <label class="form-label" for="email-cta-url">Button URL (optional)</label>

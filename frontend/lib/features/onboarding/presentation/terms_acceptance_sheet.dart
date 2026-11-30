@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../app/theme.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -104,10 +105,28 @@ class _TermsAcceptanceSheetState extends ConsumerState<TermsAcceptanceSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Please review and accept our updated terms and policies to continue using K Flex.',
+              'Please review and accept our updated terms and policies to continue using KFlex.',
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: () => context.push('/legal/terms'),
+                  child: const Text('Read terms'),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/legal/privacy'),
+                  child: const Text('Read privacy policy'),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/legal/support'),
+                  child: const Text('Get help'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
             if (_loading)
               const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()))
             else if (_policies != null)

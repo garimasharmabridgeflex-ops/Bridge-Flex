@@ -4,248 +4,487 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Privacy Policy — KFlex</title>
+  <meta name="description" content="How KFlex collects, uses and protects personal data.">
+  <meta name="theme-color" content="#1B2A4A">
   <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --indigo: #3F4CE0;
-      --coral: #E0447A;
-      --bg: #0B1020;
-      --surface: #141A2E;
-      --border: rgba(255,255,255,0.08);
-      --text: #F8FAFC;
-      --text-muted: #97A1C4;
+      /* Palette taken from frontend/lib/app/theme.dart */
+      --navy: #1B2A4A;
+      --navy-dark: #0F172A;
+      --navy-light: #2D426E;
+      --blue: #2563EB;
+      --mint: #10B981;
+      --mint-dark: #059669;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-2: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --text-dim: #64748B;
+      --max: 1120px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
-      -webkit-text-size-adjust: 100%;
+      line-height: 1.7;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { color: #1D4ED8; text-decoration: underline; }
+    img { max-width: 100%; display: block; }
 
-    .back {
-      display: inline-flex; align-items: center; gap: 6px;
-      color: var(--text-muted); text-decoration: none;
-      font-size: 13.5px; font-weight: 600; margin-bottom: 28px;
+    .bg-glow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .bg-glow::before, .bg-glow::after { content: ''; position: absolute; border-radius: 50%; filter: blur(130px); }
+    .bg-glow::before { width: 600px; height: 600px; background: var(--navy); opacity: 0.08; top: -280px; left: -200px; }
+    .bg-glow::after { width: 480px; height: 480px; background: var(--mint); opacity: 0.12; bottom: -240px; right: -170px; }
+    .page { position: relative; z-index: 1; }
+
+    /* ── Nav ──────────────────────────────────────────────────────────── */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(248, 250, 252, 0.9);
+      border-bottom: 1px solid var(--border);
     }
-    .back:hover { color: var(--text); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: var(--max); margin: 0 auto; padding: 0 24px; height: 68px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 17px; letter-spacing: -0.4px; color: var(--navy); }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 16px rgba(15,23,42,0.14); }
+    .nav-links { display: flex; align-items: center; gap: 24px; list-style: none; }
+    .nav-links a { font-size: 13.5px; font-weight: 600; color: var(--text-muted); }
+    .nav-links a:hover { color: var(--navy); text-decoration: none; }
+    .nav-links a[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
-    h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 8px; }
-    .updated { color: var(--text-muted); font-size: 13.5px; margin-bottom: 32px; }
+    /* ── Page head ────────────────────────────────────────────────────── */
+    .page-head { padding: 52px 0 30px; }
+    .page-head .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .back { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 20px; }
+    .back:hover { color: var(--navy); text-decoration: none; }
+    .page-tag { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--blue); margin-bottom: 10px; }
+    .page-head h1 { font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 800; letter-spacing: -1.1px; line-height: 1.1; margin-bottom: 10px; color: var(--navy); }
+    .page-head .sub { font-size: 15px; color: var(--text-muted); max-width: 640px; }
 
-    h2 {
-      font-size: 19px; font-weight: 700; margin: 36px 0 12px;
-      padding-top: 24px; border-top: 1px solid var(--border);
+    /* ── Two-column layout ────────────────────────────────────────────── */
+    .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .doc { padding-bottom: 72px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 262px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
     }
-    h3 { font-size: 15.5px; font-weight: 700; margin: 22px 0 8px; }
-    p, li { color: #D5DBEC; font-size: 15px; }
-    p { margin-bottom: 14px; }
-    ul { margin: 0 0 16px 22px; }
-    li { margin-bottom: 7px; }
-    strong { color: var(--text); font-weight: 700; }
-    a { color: #8E9BFF; }
+    .sidebar { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 16px; }
+
+    .side-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 20px 18px; box-shadow: 0 12px 30px -26px rgba(15, 23, 42, 0.35);
+    }
+    .side-title {
+      font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--text-dim); margin-bottom: 12px;
+    }
+    .toc ul { list-style: none; display: grid; gap: 1px; max-height: calc(100vh - 240px); overflow-y: auto; }
+    .toc ul::-webkit-scrollbar { width: 6px; }
+    .toc ul::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .toc a {
+      display: block; padding: 6px 9px; border-radius: 8px;
+      font-size: 12.8px; font-weight: 600; color: var(--text-muted);
+      text-decoration: none; line-height: 1.4;
+    }
+    .toc a:hover { background: var(--surface-2); color: var(--navy); text-decoration: none; }
+    .toc .num { color: var(--text-dim); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+    .contact-card {
+      background: var(--navy); border-color: var(--navy); color: #E7EDF7;
+    }
+    .contact-card .side-title { color: #9FB1CC; }
+    .contact-card p { font-size: 12.8px; line-height: 1.55; color: #C3CFE2; margin-bottom: 12px; }
+    .contact-card a.email {
+      display: inline-block; font-size: 13px; font-weight: 800; color: #fff;
+      text-decoration: none; word-break: break-word;
+    }
+    .contact-card a.email:hover { text-decoration: underline; }
+    .side-links { list-style: none; display: grid; gap: 2px; }
+    .side-links a {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 9px; border-radius: 9px;
+      font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none;
+      border: 1px solid transparent;
+    }
+    .side-links a:hover { background: var(--surface-2); text-decoration: none; }
+    .side-links .cap { font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+
+    /* ── Article ──────────────────────────────────────────────────────── */
+    .article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 40px 46px 38px;
+      box-shadow: 0 24px 50px -34px rgba(15, 23, 42, 0.35);
+      min-width: 0;
+    }
+    .article > p, .article #policy-dynamic-content > p { font-size: 15.5px; color: var(--text-muted); margin-bottom: 15px; }
+    .article h2 {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 38px 0 14px; padding-top: 28px; border-top: 1px solid var(--border);
+      scroll-margin-top: 92px;
+    }
+    .article h2:first-child, .article #policy-dynamic-content > h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .article h3 { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); margin: 26px 0 8px; }
+    .article p { font-size: 15px; color: var(--text-muted); margin-bottom: 14px; }
+    .article ul, .article ol { margin: 0 0 16px 22px; }
+    .article li { font-size: 15px; color: var(--text-muted); margin-bottom: 8px; }
+    .article strong { color: var(--navy); font-weight: 700; }
+    .article code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--navy); }
+    .article a { text-decoration: underline; text-underline-offset: 2px; }
 
     .callout {
-      background: rgba(63, 76, 224, 0.09);
-      border: 1px solid rgba(63, 76, 224, 0.28);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin: 20px 0 24px;
-      font-size: 14.5px;
+      background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 14px;
+      padding: 18px 20px; margin: 20px 0 26px; font-size: 14.5px;
     }
+    .callout p { color: #065F46; margin-bottom: 8px; }
     .callout p:last-child { margin-bottom: 0; }
+    .callout strong { color: #047857; }
+    .callout a { color: #047857; font-weight: 700; }
 
-    table {
-      width: 100%; border-collapse: collapse; margin: 8px 0 20px;
-      font-size: 14px; display: block; overflow-x: auto; white-space: nowrap;
-    }
-    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-    th { color: var(--text); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
-    td { color: #D5DBEC; }
+    .table-wrap { overflow-x: auto; margin: 10px 0 22px; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.8px; min-width: 440px; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    th { color: var(--navy); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; background: var(--surface-2); }
+    td { color: var(--text-muted); }
 
-    .footer {
-      margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--border);
-      color: var(--text-muted); font-size: 13px;
+    /* ── Support FAQ accordions ───────────────────────────────────────── */
+    .faq { border-bottom: 1px solid var(--border); }
+    .faq:last-of-type { border-bottom: none; }
+    .faq summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 18px 0; cursor: pointer; list-style: none;
+      font-size: 15.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy);
     }
-    @media (min-width: 640px) {
-      table { display: table; white-space: normal; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary:hover { color: var(--blue); }
+    .faq summary .chev {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: var(--surface-2); border: 1px solid var(--border);
+      transition: transform 0.2s ease, background 0.2s ease;
     }
+    .faq summary .chev svg { width: 14px; height: 14px; fill: var(--navy); }
+    .faq[open] summary .chev { transform: rotate(180deg); background: #EFF6FF; border-color: #BFDBFE; }
+    .faq-body { padding: 0 0 20px; }
+    .faq-body p { font-size: 14.6px; color: var(--text-muted); margin-bottom: 12px; }
+    .faq-body p:last-child { margin-bottom: 0; }
+    .faq-body ul { margin: 0 0 12px 20px; }
+    .faq-body li { font-size: 14.6px; color: var(--text-muted); margin-bottom: 6px; }
+    .faq-body a { font-weight: 600; }
+
+    .article .section-title {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 34px 0 6px; padding-top: 28px; border-top: 1px solid var(--border);
+    }
+
+    /* ── Footer ───────────────────────────────────────────────────────── */
+    .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 36px 0 30px; }
+    .footer-inner { max-width: var(--max); margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    .footer-brand { display: flex; align-items: center; gap: 10px; }
+    .footer-brand img { width: 30px; height: 30px; border-radius: 9px; }
+    .footer-brand b { font-size: 14.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); }
+    .footer-links { display: flex; gap: 22px; flex-wrap: wrap; }
+    .footer-links a { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .footer-links a:hover { color: var(--navy); text-decoration: none; }
+    .footer-meta { width: 100%; padding-top: 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-dim); }
+
+
+    /* ── Embedded in the app's in-app reader ───────────────────────────── */
+    body.embed .nav, body.embed .footer { display: none; }
+    body.embed .back { display: none; }
+    body.embed .page-head { padding: 24px 0 16px; }
+    body.embed .doc { padding-bottom: 28px; }
+    body.embed .article { padding: 22px 20px; border-radius: 16px; box-shadow: none; }
+    body.embed .side-card.related { display: none; }
+
+    /* ── Responsive ───────────────────────────────────────────────────── */
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; gap: 22px; }
+      .sidebar { position: static; }
+      .side-card.toc { order: 0; }
+      .toc ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: none; overflow: visible; }
+      .toc a { border: 1px solid var(--border); font-size: 12.5px; padding: 6px 11px; }
+      .toc .num { display: none; }
+    }
+    @media (max-width: 720px) {
+      .nav-links { gap: 16px; }
+      .nav-links li:first-child { display: none; }
+      .page-head { padding: 38px 0 24px; }
+      .article { padding: 26px 20px 24px; border-radius: 18px; }
+      .article h2, .article .section-title { font-size: 19px; }
+      .footer-inner { flex-direction: column; align-items: flex-start; gap: 16px; }
+    }
+    @media (max-width: 420px) {
+      .container, .page-head .container, .nav-inner, .footer-inner { padding-left: 16px; padding-right: 16px; }
+      .nav-links li:nth-child(2) { display: none; }
+      table { font-size: 13px; }
+      th, td { padding: 10px 12px; }
+      .faq summary { font-size: 14.6px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <a href="/" class="back">← Back to download</a>
+  <script>
+    // Loaded inside the app's reader (?embed=1): the app supplies the title
+    // bar and navigation, so drop the site's own chrome.
+    if (location.search.indexOf('embed=1') !== -1) document.body.classList.add('embed');
+  </script>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="page">
 
-    <h1>Privacy Policy</h1>
-    <p class="updated">Last updated: 19 August 2026</p>
+    <header class="nav">
+      <div class="nav-inner">
+        <a href="/" class="brand"><img src="/icon.png" alt="">KFlex</a>
+        <nav aria-label="Main">
+          <ul class="nav-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/support.html">Support</a></li>
+            <li><a href="/privacy.html" aria-current="page">Privacy</a></li>
+            <li><a href="/terms.html">Terms</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
 
-    <p>This policy explains what personal data the <strong>KFlex</strong> mobile app and service
-    collect, why we collect it, who it is shared with, and what rights you have over it.</p>
-
-    <p>KFlex is a staffing marketplace that connects childcare settings (nurseries, pre-schools and
-    similar) with early-years staff for individual shifts. It is intended for use by adults acting in a
-    professional capacity.</p>
-
-    <div id="policy-dynamic-content">
-    <h2>1. Who we are</h2>
-    <p>KFlex Recruitment is the data controller for the personal data described in this policy.</p>
-    <p>For any privacy question, or to exercise any of the rights in section 9, contact us at
-    <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a>.</p>
-
-    <h2>2. Data we collect</h2>
-
-    <h3>Account data</h3>
-    <ul>
-      <li>Email address and a password, or — if you choose <strong>Sign in with Google</strong> — your
-        Google account's email address, name and profile photo.</li>
-      <li>If you choose <strong>Sign in with Apple</strong>, an identifier from Apple plus the email
-        address and name you agree to share. Apple lets you hide your real address, in which case we
-        only ever receive a relay address ending in <code>privaterelay.appleid.com</code> and never see
-        the address behind it. Apple only sends us your name the first time you authorise KFlex.</li>
-      <li>Your role on the platform (childcare setting or staff member).</li>
-      <li>Name, phone number, and an optional profile photo.</li>
-    </ul>
-
-    <h3>If you register as a staff member</h3>
-    <ul>
-      <li>Professional details: years of experience, qualification level and qualifications, skills,
-        languages spoken, a short bio or professional summary, and previous roles.</li>
-      <li>Availability: which days and shift types you can work, and how far you are willing to travel.</li>
-      <li>Age, city, and nationality.</li>
-      <li>Right-to-work and visa status.</li>
-      <li>DBS certificate number and expiry date, plus any document images you upload for verification.</li>
-    </ul>
-
-    <h3>If you register as a childcare setting</h3>
-    <ul>
-      <li>Setting name, registered company name, and Ofsted registration number and self-reported rating.</li>
-      <li>Address, postcode, contact email and phone number, website, year established, setting type,
-        opening hours, facilities, and photos or a logo you upload.</li>
-    </ul>
-
-    <h3>Location</h3>
-    <p>With your permission, the app reads your device's location to match you with nearby shifts. Your
-    precise coordinates are stored privately and are <strong>never</strong> shown to other users — other
-    users only ever see an approximate area derived from them.</p>
-
-    <h3>Documents you upload</h3>
-    <p>Images of DBS certificates and similar documents are stored securely and are reviewed by a KFlex
-    administrator to verify your status. They are not visible to other users of the platform.</p>
-
-    <h3>Activity on the platform</h3>
-    <ul>
-      <li>Shifts you post, accept, or cancel, and attendance outcomes such as no-shows.</li>
-      <li>Chat messages exchanged with the other party to a booked shift.</li>
-      <li>Ratings and written reviews you give or receive after a shift.</li>
-    </ul>
-
-    <h3>Device and technical data</h3>
-    <ul>
-      <li>A push notification token, so we can notify you about shifts, messages and ratings.</li>
-      <li>App version and basic usage and diagnostic data collected via Google Analytics for Firebase
-        (for example screens opened and app crashes), used to understand how the app is used and to fix
-        faults.</li>
-    </ul>
-
-    <div class="callout">
-      <p><strong>We do not collect data about children.</strong> KFlex is a tool for childcare
-      professionals and setting managers. Shift listings describe age groups and numbers of children in a
-      room, but never any individual child's identity or personal information.</p>
+    <div class="page-head">
+      <div class="container">
+        <a href="/" class="back">← Back to KFlex</a>
+        <span class="page-tag">Legal</span>
+        <h1>Privacy Policy</h1>
+        <p class="sub updated">Last updated: 19 August 2026</p>
+      </div>
     </div>
 
-    <h2>3. Why we use your data</h2>
-    <table>
-      <thead><tr><th>Purpose</th><th>Lawful basis (UK GDPR)</th></tr></thead>
-      <tbody>
-        <tr><td>Creating and running your account</td><td>Performance of a contract</td></tr>
-        <tr><td>Matching staff to suitable nearby shifts</td><td>Performance of a contract</td></tr>
-        <tr><td>Showing your public profile to the other party to a shift</td><td>Performance of a contract</td></tr>
-        <tr><td>Verifying DBS and right-to-work status</td><td>Legal obligation and substantial public interest (safeguarding)</td></tr>
-        <tr><td>Sending shift, message and rating notifications</td><td>Performance of a contract</td></tr>
-        <tr><td>Keeping the platform safe, and investigating misuse</td><td>Legitimate interests</td></tr>
-        <tr><td>Diagnosing faults and improving the app</td><td>Legitimate interests</td></tr>
-      </tbody>
-    </table>
+    <main class="doc">
+      <div class="container">
+        <div class="layout">
+          <aside class="sidebar">
+            <div class="side-card toc">
+              <div class="side-title">On this page</div>
+              <ul>
+                <li><a href="#s1"><span class="num">1.</span>Who we are</a></li>
+                <li><a href="#s2"><span class="num">2.</span>Data we collect</a></li>
+                <li><a href="#s3"><span class="num">3.</span>Why we use your data</a></li>
+                <li><a href="#s4"><span class="num">4.</span>What other users can see</a></li>
+                <li><a href="#s5"><span class="num">5.</span>Who we share data with</a></li>
+                <li><a href="#s6"><span class="num">6.</span>Where your data is stored</a></li>
+                <li><a href="#s7"><span class="num">7.</span>How long we keep it</a></li>
+                <li><a href="#s8"><span class="num">8.</span>Security</a></li>
+                <li><a href="#s9"><span class="num">9.</span>Your rights</a></li>
+                <li><a href="#s10"><span class="num">10.</span>Changes to this policy</a></li>
+              </ul>
+            </div>
+            <div class="side-card contact-card">
+              <div class="side-title">Contact</div>
+              <p>Questions about how we handle your data?</p>
+              <a class="email" href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>
+            </div>
+            <div class="side-card related">
+              <div class="side-title">Related</div>
+              <ul class="side-links">
+                <li><a href="/support.html">Support <span class="cap">Help</span></a></li>
+                <li><a href="/privacy.html">Privacy Policy <span class="cap">Legal</span></a></li>
+                <li><a href="/terms.html">Terms of Service <span class="cap">Legal</span></a></li>
+              </ul>
+            </div>
+          </aside>
+          <div class="article">
+          <p>This policy explains what personal data the <strong>KFlex</strong> mobile app and service
+          collect, why we collect it, who it is shared with, and what rights you have over it.</p>
 
-    <p>Where we process DBS information and other criminal-records data, we do so only for the purpose of
-    safeguarding children, in line with the requirements that apply to childcare settings.</p>
+          <p>KFlex is a shift-booking app that connects nurseries with childcare practitioners. It is
+          intended for use by adults acting in a professional capacity.</p>
 
-    <h2>4. What other users can see</h2>
-    <p>The app deliberately separates your private record from what is shown to other users. Other users
-    can see your name, role, profile photo, approximate area, rating, DBS verification badge, and the
-    professional details relevant to booking (experience, qualifications, availability, bio, and — for
-    settings — the setting's public details).</p>
-    <p>Other users <strong>cannot</strong> see your exact location coordinates, your phone number, a
-    setting's exact street address, your DBS certificate number, or any document image you upload.</p>
+          <div id="policy-dynamic-content">
+          <h2 id="s1">1. Who we are</h2>
+          <p>KFlex Recruitment is the data controller for the personal data described in this policy.</p>
+          <p>For any privacy question, or to exercise any of the rights in section 9, contact us at
+          <a href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>.</p>
 
-    <h2>5. Who we share data with</h2>
-    <p>We do not sell your personal data, and we do not use it for advertising.</p>
-    <ul>
-      <li><strong>Other users of the platform</strong>, limited to the public details described in section 4.</li>
-      <li><strong>Google LLC / Google Cloud</strong>, which provides the authentication, database, file
-        storage, notification, analytics and hosting infrastructure the service runs on, acting as our
-        processor. See the <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase privacy documentation</a>.</li>
-      <li><strong>Apple</strong>, where the app is distributed through TestFlight or the App Store, and
-        for delivering push notifications to iOS devices.</li>
-      <li><strong>Authorities or regulators</strong>, where we are legally required to disclose information.</li>
-    </ul>
+          <h2 id="s2">2. Data we collect</h2>
 
-    <h2>6. Where your data is stored</h2>
-    <p>Our database and backend services are hosted in Google Cloud's <strong>London (europe-west2)</strong>
-    region. Some supporting services, such as authentication and push notification delivery, are operated
-    by Google and Apple globally and may involve transfers outside the UK. Those transfers rely on the
-    safeguards those providers offer, including the UK International Data Transfer Addendum and standard
-    contractual clauses.</p>
+          <h3>Account data</h3>
+          <ul>
+            <li>Email address and a password, or — if you choose <strong>Sign in with Google</strong> — your
+              Google account's email address, name and profile photo.</li>
+            <li>If you choose <strong>Sign in with Apple</strong>, an identifier from Apple plus the email
+              address and name you agree to share. Apple lets you hide your real address, in which case we
+              only ever receive a relay address ending in <code>privaterelay.appleid.com</code> and never see
+              the address behind it. Apple only sends us your name the first time you authorise KFlex.</li>
+            <li>Your role on the platform (nursery or childcare practitioner).</li>
+            <li>Name, phone number, and an optional profile photo.</li>
+          </ul>
 
-    <h2>7. How long we keep it</h2>
-    <ul>
-      <li><strong>Account and profile data</strong> — while your account is active.</li>
-      <li><strong>Shift, chat and rating records</strong> — retained after a shift completes, so both
-        parties keep an accurate history and so ratings remain meaningful.</li>
-      <li><strong>Verification documents</strong> — retained while needed for safeguarding verification.</li>
-    </ul>
-    <p>You can delete your account from within the app at any time (Profile → Delete account). Deleting
-    your account removes your profile and login credentials. Records of shifts you worked, and ratings
-    exchanged with other users, may be retained where we have a legitimate or legal reason to keep them.</p>
+          <h3>If you register as a childcare practitioner</h3>
+          <ul>
+            <li>Professional details: years of experience, qualification level and qualifications, skills,
+              languages spoken, a short bio or professional summary, and previous roles.</li>
+            <li>Availability: which days and shift types you can work, and how far you are willing to travel.</li>
+            <li>Age, city, and nationality.</li>
+            <li>Right-to-work and visa status.</li>
+            <li>DBS certificate number and expiry date, plus any document images you upload for verification.</li>
+          </ul>
 
-    <h2>8. Security</h2>
-    <p>Access to data is enforced on our servers, not just in the app: every request is authenticated,
-    and database and file-storage rules restrict each record to the users entitled to see it. Data is
-    encrypted in transit and at rest by our infrastructure provider. No system is perfectly secure, but
-    we take reasonable measures appropriate to the sensitivity of the data involved.</p>
+          <h3>If you register as a nursery</h3>
+          <ul>
+            <li>Nursery name, registered company name, and Ofsted registration number and self-reported rating.</li>
+            <li>Address, postcode, contact email and phone number, website, year established, nursery type,
+              opening hours, facilities, and photos or a logo you upload.</li>
+          </ul>
 
-    <h2>9. Your rights</h2>
-    <p>Under UK GDPR you have the right to:</p>
-    <ul>
-      <li>access a copy of the personal data we hold about you;</li>
-      <li>have inaccurate data corrected;</li>
-      <li>have your data erased, where no overriding reason to keep it applies;</li>
-      <li>restrict or object to how we process your data;</li>
-      <li>receive your data in a portable form;</li>
-      <li>withdraw consent — for example by turning off location or notification permissions in your
-        device settings at any time.</li>
-    </ul>
-    <p>To make a request, email <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a>. If you
-    are unhappy with how we have handled your data, you can complain to the UK Information Commissioner's
-    Office at <a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a>.</p>
+          <h3>Location</h3>
+          <p>With your permission, the app reads your device's location to match you with nearby shifts. Your
+          precise coordinates are stored privately and are <strong>never</strong> shown to other users — other
+          users only ever see an approximate area derived from them.</p>
 
-    <h2>10. Changes to this policy</h2>
-    <p>If we change this policy we will update the date at the top of this page, and — where the change is
-    significant — tell you in the app.</p>
+          <h3>Documents you upload</h3>
+          <p>Images of DBS certificates and similar documents are stored securely and are reviewed by a KFlex
+          administrator to verify your status. They are not visible to other users of the platform.</p>
 
+          <h3>Activity on the platform</h3>
+          <ul>
+            <li>Shifts you post, accept, or cancel, and attendance outcomes such as no-shows.</li>
+            <li>Chat messages exchanged with the other party to a booked shift.</li>
+            <li>Ratings and written reviews you give or receive after a shift.</li>
+          </ul>
+
+          <h3>Device and technical data</h3>
+          <ul>
+            <li>A push notification token, so we can notify you about shifts, messages and ratings.</li>
+            <li>App version and basic usage and diagnostic data collected via Google Analytics for Firebase
+              (for example screens opened and app crashes), used to understand how the app is used and to fix
+              faults.</li>
+          </ul>
+
+          <div class="callout">
+            <p><strong>We do not collect data about children.</strong> KFlex is a tool for childcare
+            professionals and nursery managers. Shift listings describe age groups and numbers of children in a
+            room, but never any individual child's identity or personal information.</p>
+          </div>
+
+          <h2 id="s3">3. Why we use your data</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Purpose</th><th>Lawful basis (UK GDPR)</th></tr></thead>
+              <tbody>
+                <tr><td>Creating and running your account</td><td>Performance of a contract</td></tr>
+                <tr><td>Matching practitioners to suitable nearby shifts</td><td>Performance of a contract</td></tr>
+                <tr><td>Showing your public profile to the other party to a shift</td><td>Performance of a contract</td></tr>
+                <tr><td>Verifying DBS and right-to-work status</td><td>Legal obligation and substantial public interest (safeguarding)</td></tr>
+                <tr><td>Sending shift, message and rating notifications</td><td>Performance of a contract</td></tr>
+                <tr><td>Keeping the platform safe, and investigating misuse</td><td>Legitimate interests</td></tr>
+                <tr><td>Diagnosing faults and improving the app</td><td>Legitimate interests</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p>Where we process DBS information and other criminal-records data, we do so only for the purpose of
+          safeguarding children, in line with the requirements that apply to childcare settings.</p>
+
+          <h2 id="s4">4. What other users can see</h2>
+          <p>The app deliberately separates your private record from what is shown to other users. Other users
+          can see your name, role, profile photo, approximate area, rating, DBS verification badge, and the
+          professional details relevant to booking (experience, qualifications, availability, bio, and — for
+          nurseries — the nursery's public details).</p>
+          <p>Other users <strong>cannot</strong> see your exact location coordinates, your phone number, a
+          nursery's exact street address, your DBS certificate number, or any document image you upload.</p>
+
+          <h2 id="s5">5. Who we share data with</h2>
+          <p>We do not sell your personal data, and we do not use it for advertising.</p>
+          <ul>
+            <li><strong>Other users of the platform</strong>, limited to the public details described in section 4.</li>
+            <li><strong>Google LLC / Google Cloud</strong>, which provides the authentication, database, file
+              storage, notification, analytics and hosting infrastructure the service runs on, acting as our
+              processor. See the <a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase privacy documentation</a>.</li>
+            <li><strong>Apple</strong>, where the app is distributed through TestFlight or the App Store, and
+              for delivering push notifications to iOS devices.</li>
+            <li><strong>Authorities or regulators</strong>, where we are legally required to disclose information.</li>
+          </ul>
+
+          <h2 id="s6">6. Where your data is stored</h2>
+          <p>Our database and backend services are hosted in Google Cloud's <strong>London (europe-west2)</strong>
+          region. Some supporting services, such as authentication and push notification delivery, are operated
+          by Google and Apple globally and may involve transfers outside the UK. Those transfers rely on the
+          safeguards those providers offer, including the UK International Data Transfer Addendum and standard
+          contractual clauses.</p>
+
+          <h2 id="s7">7. How long we keep it</h2>
+          <ul>
+            <li><strong>Account and profile data</strong> — while your account is active.</li>
+            <li><strong>Shift, chat and rating records</strong> — retained after a shift completes, so both
+              parties keep an accurate history and so ratings remain meaningful.</li>
+            <li><strong>Verification documents</strong> — retained while needed for safeguarding verification.</li>
+          </ul>
+          <p>You can delete your account from within the app at any time (Profile → Delete account). Deleting
+          your account removes your profile and login credentials. Records of shifts you worked, and ratings
+          exchanged with other users, may be retained where we have a legitimate or legal reason to keep them.</p>
+
+          <h2 id="s8">8. Security</h2>
+          <p>Access to data is enforced on our servers, not just in the app: every request is authenticated,
+          and database and file-storage rules restrict each record to the users entitled to see it. Data is
+          encrypted in transit and at rest by our infrastructure provider. No system is perfectly secure, but
+          we take reasonable measures appropriate to the sensitivity of the data involved.</p>
+
+          <h2 id="s9">9. Your rights</h2>
+          <p>Under UK GDPR you have the right to:</p>
+          <ul>
+            <li>access a copy of the personal data we hold about you;</li>
+            <li>have inaccurate data corrected;</li>
+            <li>have your data erased, where no overriding reason to keep it applies;</li>
+            <li>restrict or object to how we process your data;</li>
+            <li>receive your data in a portable form;</li>
+            <li>withdraw consent — for example by turning off location or notification permissions in your
+              device settings at any time.</li>
+          </ul>
+          <p>To make a request, email <a href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>. If you
+          are unhappy with how we have handled your data, you can complain to the UK Information Commissioner's
+          Office at <a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a>.</p>
+
+          <h2 id="s10">10. Changes to this policy</h2>
+          <p>If we change this policy we will update the date at the top of this page, and — where the change is
+          significant — tell you in the app.</p>
+
+          </div>
+          </div>
         </div>
-<div class="footer">
-      <a href="/support.html">Support</a> &nbsp;·&nbsp; <a href="/terms.html">Terms of Service</a><br>
-      KFlex Recruitment &nbsp;·&nbsp; Built by Afrilex Kenya
-    </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand"><img src="/icon.png" alt=""><b>KFlex</b></div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Home</a>
+          <a href="/support.html">Support</a>
+          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/terms.html">Terms of Service</a>
+        </nav>
+        <div class="footer-meta">© <span id="year"></span> KFlex Recruitment · Made for UK nurseries</div>
+      </div>
+    </footer>
   </div>
 
   <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
     (async function loadDynamicPolicy() {
       try {
         const [policyRes, companyRes] = await Promise.all([
@@ -271,8 +510,10 @@
         if (companyRes.ok) {
           const comp = await companyRes.json();
           if (comp.company && comp.company.email) {
-            const emailLinks = document.querySelectorAll('a[href^="mailto:"]');
-            emailLinks.forEach(a => { a.href = 'mailto:' + comp.company.email; a.innerText = comp.company.email; });
+            document.querySelectorAll('a[href^="mailto:"]').forEach(a => {
+              a.href = 'mailto:' + comp.company.email;
+              a.innerText = comp.company.email;
+            });
           }
         }
       } catch (_) {}

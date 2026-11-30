@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
-import '../../../shared/constants/legal_links.dart';
 import 'delete_account_flow.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -82,22 +80,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               margin: EdgeInsets.zero,
               child: Column(
                 children: [
-                  _LinkTile(
-                    icon: Icons.help_outline_rounded,
-                    title: 'Help & support',
-                    url: LegalLinks.support,
+                  ListTile(
+                    leading: const Icon(Icons.help_outline_rounded),
+                    title: const Text('Help & support'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/legal/support'),
                   ),
                   const Divider(height: 1),
-                  _LinkTile(
-                    icon: Icons.description_outlined,
-                    title: 'Terms of Service',
-                    url: LegalLinks.terms,
+                  ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: const Text('Terms of Service'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/legal/terms'),
                   ),
                   const Divider(height: 1),
-                  _LinkTile(
-                    icon: Icons.privacy_tip_outlined,
-                    title: 'Privacy Policy',
-                    url: LegalLinks.privacy,
+                  ListTile(
+                    leading: const Icon(Icons.privacy_tip_outlined),
+                    title: const Text('Privacy Policy'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push('/legal/privacy'),
                   ),
                 ],
               ),
@@ -144,18 +145,3 @@ class _SectionLabel extends StatelessWidget {
       );
 }
 
-class _LinkTile extends StatelessWidget {
-  const _LinkTile({required this.icon, required this.title, required this.url});
-
-  final IconData icon;
-  final String title;
-  final String url;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon),
-        title: Text(title),
-        trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-        onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-      );
-}

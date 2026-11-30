@@ -4,160 +4,462 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Support — KFlex</title>
+  <meta name="description" content="Get help with KFlex — account, shifts, documents, and reporting a problem.">
+  <meta name="theme-color" content="#1B2A4A">
   <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --indigo: #3F4CE0;
-      --coral: #E0447A;
-      --bg: #0B1020;
-      --surface: #141A2E;
-      --border: rgba(255,255,255,0.08);
-      --text: #F8FAFC;
-      --text-muted: #97A1C4;
+      /* Palette taken from frontend/lib/app/theme.dart */
+      --navy: #1B2A4A;
+      --navy-dark: #0F172A;
+      --navy-light: #2D426E;
+      --blue: #2563EB;
+      --mint: #10B981;
+      --mint-dark: #059669;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-2: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --text-dim: #64748B;
+      --max: 1120px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
-      -webkit-text-size-adjust: 100%;
+      line-height: 1.7;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { color: #1D4ED8; text-decoration: underline; }
+    img { max-width: 100%; display: block; }
 
-    .back {
-      display: inline-flex; align-items: center; gap: 6px;
-      color: var(--text-muted); text-decoration: none;
-      font-size: 13.5px; font-weight: 600; margin-bottom: 28px;
+    .bg-glow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .bg-glow::before, .bg-glow::after { content: ''; position: absolute; border-radius: 50%; filter: blur(130px); }
+    .bg-glow::before { width: 600px; height: 600px; background: var(--navy); opacity: 0.08; top: -280px; left: -200px; }
+    .bg-glow::after { width: 480px; height: 480px; background: var(--mint); opacity: 0.12; bottom: -240px; right: -170px; }
+    .page { position: relative; z-index: 1; }
+
+    /* ── Nav ──────────────────────────────────────────────────────────── */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(248, 250, 252, 0.9);
+      border-bottom: 1px solid var(--border);
     }
-    .back:hover { color: var(--text); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: var(--max); margin: 0 auto; padding: 0 24px; height: 68px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 17px; letter-spacing: -0.4px; color: var(--navy); }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 16px rgba(15,23,42,0.14); }
+    .nav-links { display: flex; align-items: center; gap: 24px; list-style: none; }
+    .nav-links a { font-size: 13.5px; font-weight: 600; color: var(--text-muted); }
+    .nav-links a:hover { color: var(--navy); text-decoration: none; }
+    .nav-links a[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
-    h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 8px; }
-    .updated { color: var(--text-muted); font-size: 13.5px; margin-bottom: 32px; }
+    /* ── Page head ────────────────────────────────────────────────────── */
+    .page-head { padding: 52px 0 30px; }
+    .page-head .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .back { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 20px; }
+    .back:hover { color: var(--navy); text-decoration: none; }
+    .page-tag { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--blue); margin-bottom: 10px; }
+    .page-head h1 { font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 800; letter-spacing: -1.1px; line-height: 1.1; margin-bottom: 10px; color: var(--navy); }
+    .page-head .sub { font-size: 15px; color: var(--text-muted); max-width: 640px; }
 
-    h2 {
-      font-size: 19px; font-weight: 700; margin: 36px 0 12px;
-      padding-top: 24px; border-top: 1px solid var(--border);
+    /* ── Two-column layout ────────────────────────────────────────────── */
+    .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .doc { padding-bottom: 72px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 262px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
     }
-    h3 { font-size: 15.5px; font-weight: 700; margin: 22px 0 8px; }
-    p, li { color: #D5DBEC; font-size: 15px; }
-    p { margin-bottom: 14px; }
-    ul { margin: 0 0 16px 22px; }
-    li { margin-bottom: 7px; }
-    strong { color: var(--text); font-weight: 700; }
-    a { color: #8E9BFF; }
+    .sidebar { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 16px; }
+
+    .side-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 20px 18px; box-shadow: 0 12px 30px -26px rgba(15, 23, 42, 0.35);
+    }
+    .side-title {
+      font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--text-dim); margin-bottom: 12px;
+    }
+    .toc ul { list-style: none; display: grid; gap: 1px; max-height: calc(100vh - 240px); overflow-y: auto; }
+    .toc ul::-webkit-scrollbar { width: 6px; }
+    .toc ul::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .toc a {
+      display: block; padding: 6px 9px; border-radius: 8px;
+      font-size: 12.8px; font-weight: 600; color: var(--text-muted);
+      text-decoration: none; line-height: 1.4;
+    }
+    .toc a:hover { background: var(--surface-2); color: var(--navy); text-decoration: none; }
+    .toc .num { color: var(--text-dim); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+    .contact-card {
+      background: var(--navy); border-color: var(--navy); color: #E7EDF7;
+    }
+    .contact-card .side-title { color: #9FB1CC; }
+    .contact-card p { font-size: 12.8px; line-height: 1.55; color: #C3CFE2; margin-bottom: 12px; }
+    .contact-card a.email {
+      display: inline-block; font-size: 13px; font-weight: 800; color: #fff;
+      text-decoration: none; word-break: break-word;
+    }
+    .contact-card a.email:hover { text-decoration: underline; }
+    .side-links { list-style: none; display: grid; gap: 2px; }
+    .side-links a {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 9px; border-radius: 9px;
+      font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none;
+      border: 1px solid transparent;
+    }
+    .side-links a:hover { background: var(--surface-2); text-decoration: none; }
+    .side-links .cap { font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+
+    /* ── Article ──────────────────────────────────────────────────────── */
+    .article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 40px 46px 38px;
+      box-shadow: 0 24px 50px -34px rgba(15, 23, 42, 0.35);
+      min-width: 0;
+    }
+    .article > p, .article #policy-dynamic-content > p { font-size: 15.5px; color: var(--text-muted); margin-bottom: 15px; }
+    .article h2 {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 38px 0 14px; padding-top: 28px; border-top: 1px solid var(--border);
+      scroll-margin-top: 92px;
+    }
+    .article h2:first-child, .article #policy-dynamic-content > h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .article h3 { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); margin: 26px 0 8px; }
+    .article p { font-size: 15px; color: var(--text-muted); margin-bottom: 14px; }
+    .article ul, .article ol { margin: 0 0 16px 22px; }
+    .article li { font-size: 15px; color: var(--text-muted); margin-bottom: 8px; }
+    .article strong { color: var(--navy); font-weight: 700; }
+    .article code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--navy); }
+    .article a { text-decoration: underline; text-underline-offset: 2px; }
 
     .callout {
-      background: rgba(63, 76, 224, 0.09);
-      border: 1px solid rgba(63, 76, 224, 0.28);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin: 20px 0 24px;
-      font-size: 14.5px;
+      background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 14px;
+      padding: 18px 20px; margin: 20px 0 26px; font-size: 14.5px;
     }
+    .callout p { color: #065F46; margin-bottom: 8px; }
     .callout p:last-child { margin-bottom: 0; }
+    .callout strong { color: #047857; }
+    .callout a { color: #047857; font-weight: 700; }
 
-    table {
-      width: 100%; border-collapse: collapse; margin: 8px 0 20px;
-      font-size: 14px; display: block; overflow-x: auto; white-space: nowrap;
-    }
-    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-    th { color: var(--text); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
-    td { color: #D5DBEC; }
+    .table-wrap { overflow-x: auto; margin: 10px 0 22px; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.8px; min-width: 440px; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    th { color: var(--navy); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; background: var(--surface-2); }
+    td { color: var(--text-muted); }
 
-    .footer {
-      margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--border);
-      color: var(--text-muted); font-size: 13px;
+    /* ── Support FAQ accordions ───────────────────────────────────────── */
+    .faq { border-bottom: 1px solid var(--border); }
+    .faq:last-of-type { border-bottom: none; }
+    .faq summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 18px 0; cursor: pointer; list-style: none;
+      font-size: 15.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy);
     }
-    @media (min-width: 640px) {
-      table { display: table; white-space: normal; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary:hover { color: var(--blue); }
+    .faq summary .chev {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: var(--surface-2); border: 1px solid var(--border);
+      transition: transform 0.2s ease, background 0.2s ease;
     }
+    .faq summary .chev svg { width: 14px; height: 14px; fill: var(--navy); }
+    .faq[open] summary .chev { transform: rotate(180deg); background: #EFF6FF; border-color: #BFDBFE; }
+    .faq-body { padding: 0 0 20px; }
+    .faq-body p { font-size: 14.6px; color: var(--text-muted); margin-bottom: 12px; }
+    .faq-body p:last-child { margin-bottom: 0; }
+    .faq-body ul { margin: 0 0 12px 20px; }
+    .faq-body li { font-size: 14.6px; color: var(--text-muted); margin-bottom: 6px; }
+    .faq-body a { font-weight: 600; }
+
+    .article .section-title {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 34px 0 6px; padding-top: 28px; border-top: 1px solid var(--border);
+    }
+
+    /* ── Footer ───────────────────────────────────────────────────────── */
+    .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 36px 0 30px; }
+    .footer-inner { max-width: var(--max); margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    .footer-brand { display: flex; align-items: center; gap: 10px; }
+    .footer-brand img { width: 30px; height: 30px; border-radius: 9px; }
+    .footer-brand b { font-size: 14.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); }
+    .footer-links { display: flex; gap: 22px; flex-wrap: wrap; }
+    .footer-links a { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .footer-links a:hover { color: var(--navy); text-decoration: none; }
+    .footer-meta { width: 100%; padding-top: 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-dim); }
+
+
+    /* ── Embedded in the app's in-app reader ───────────────────────────── */
+    body.embed .nav, body.embed .footer { display: none; }
+    body.embed .back { display: none; }
+    body.embed .page-head { padding: 24px 0 16px; }
+    body.embed .doc { padding-bottom: 28px; }
+    body.embed .article { padding: 22px 20px; border-radius: 16px; box-shadow: none; }
+    body.embed .side-card.related { display: none; }
+
+    /* ── Responsive ───────────────────────────────────────────────────── */
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; gap: 22px; }
+      .sidebar { position: static; }
+      .side-card.toc { order: 0; }
+      .toc ul { display: flex; flex-wrap: wrap; gap: 6px; }
+      .toc a { border: 1px solid var(--border); font-size: 12.5px; padding: 6px 11px; }
+      .toc .num { display: none; }
+    }
+    @media (max-width: 720px) {
+      .nav-links { gap: 16px; }
+      .nav-links li:first-child { display: none; }
+      .page-head { padding: 38px 0 24px; }
+      .article { padding: 26px 20px 24px; border-radius: 18px; }
+      .article h2, .article .section-title { font-size: 19px; }
+      .footer-inner { flex-direction: column; align-items: flex-start; gap: 16px; }
+    }
+    @media (max-width: 420px) {
+      .container, .page-head .container, .nav-inner, .footer-inner { padding-left: 16px; padding-right: 16px; }
+      .nav-links li:nth-child(2) { display: none; }
+      table { font-size: 13px; }
+      th, td { padding: 10px 12px; }
+      .faq summary { font-size: 14.6px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
+
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <a href="/" class="back">← Back to download</a>
+  <script>
+    // Loaded inside the app's reader (?embed=1): the app supplies the title
+    // bar and navigation, so drop the site's own chrome.
+    if (location.search.indexOf('embed=1') !== -1) document.body.classList.add('embed');
+  </script>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="page">
 
-    <h1>KFlex Support</h1>
-    <p class="updated">We aim to reply to every message within 2 working days.</p>
+    <header class="nav">
+      <div class="nav-inner">
+        <a href="/" class="brand"><img src="/icon.png" alt="">KFlex</a>
+        <nav aria-label="Main">
+          <ul class="nav-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/support.html" aria-current="page">Support</a></li>
+            <li><a href="/privacy.html">Privacy</a></li>
+            <li><a href="/terms.html">Terms</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
 
-    <p><strong>KFlex</strong> connects childcare settings — nurseries, pre-schools and similar — with
-    early-years staff for individual shifts. This page is where to get help with the app, your account,
-    or anything that has gone wrong.</p>
-
-    <div class="callout">
-      <p><strong>Contact us:</strong> <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a></p>
-      <p>Please include the email address on your KFlex account, whether you use the app as a setting
-      or as a staff member, and your device (iPhone or Android). That lets us look into it without a
-      round of back-and-forth.</p>
+    <div class="page-head">
+      <div class="container">
+        <a href="/" class="back">← Back to KFlex</a>
+        <span class="page-tag">Help centre</span>
+        <h1>KFlex Support</h1>
+        <p class="sub">We aim to reply to every message within 2 working days.</p>
+      </div>
     </div>
 
-    <h2>Common questions</h2>
+    <main class="doc">
+      <div class="container">
+        <div class="layout">
+          <aside class="sidebar">
+            <div class="side-card contact-card">
+              <div class="side-title">Contact us</div>
+              <p>Email us with the address on your KFlex account, whether you're a nursery or a practitioner, and your device.</p>
+              <a class="email" href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>
+            </div>
+            <div class="side-card">
+              <div class="side-title">Popular answers</div>
+              <ul class="side-links">
+                <li><a href="#delete-account">Delete my account <span class="cap">Account</span></a></li>
+                <li><a href="#cant-sign-in">I can't sign in <span class="cap">Account</span></a></li>
+                <li><a href="#documents-pending">Documents pending <span class="cap">Verification</span></a></li>
+                <li><a href="#shift-not-confirmed">Shift not confirmed <span class="cap">Shifts</span></a></li>
+                <li><a href="#report-user">Report a user <span class="cap">Safety</span></a></li>
+              </ul>
+            </div>
+            <div class="side-card related">
+              <div class="side-title">Related</div>
+              <ul class="side-links">
+                <li><a href="/privacy.html">Privacy Policy <span class="cap">Legal</span></a></li>
+                <li><a href="/terms.html">Terms of Service <span class="cap">Legal</span></a></li>
+                <li><a href="/">Download the app <span class="cap">Get KFlex</span></a></li>
+              </ul>
+            </div>
+          </aside>
 
-    <h3>How do I delete my account?</h3>
-    <p>You can delete your account from inside the app at any time — you do not need to contact us,
-    and there is no waiting period:</p>
-    <ul>
-      <li>Open the <strong>Profile</strong> tab.</li>
-      <li>Tap <strong>Delete account</strong> in the <em>Account &amp; privacy</em> section (it is also
-        available under the settings gear icon).</li>
-      <li>Confirm when asked.</li>
-    </ul>
-    <p>This permanently removes your profile, your uploaded documents, your public listing and your
-    login. It cannot be undone. Records that are shared with other people — a shift a setting has
-    already run, or a review someone else wrote — are kept as part of their history, with your profile
-    no longer attached.</p>
-    <p>If you signed in with Apple, the app also revokes KFlex's access to your Apple ID as part of
-    deletion.</p>
+          <div class="article">
+            <p><strong>KFlex</strong> connects nurseries with childcare practitioners for individual shifts.
+            This page is where to get help with the app, your account, or anything that has gone wrong.</p>
 
-    <h3>I can't sign in</h3>
-    <p>KFlex accepts an email and password, <strong>Sign in with Apple</strong> (on iPhone and iPad),
-    and <strong>Sign in with Google</strong>. These are separate logins: if you created your account
-    with Google, use the Google button rather than a password. If you forgot your password, use
-    <em>Forgot password?</em> on the sign-in screen to have a reset link emailed to you.</p>
+            <h2 class="section-title" style="border-top: none; padding-top: 0; margin-top: 28px;">Common questions</h2>
 
-    <h3>I used Sign in with Apple and my name is blank</h3>
-    <p>Apple only shares your name with an app the very first time you authorise it. If it did not come
-    through, open <strong>Profile → Edit profile</strong> and set your name there.</p>
+            <details class="faq" id="delete-account">
+              <summary>
+                How do I delete my account?
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>You can delete your account from inside the app at any time — you do not need to contact us,
+                and there is no waiting period:</p>
+                <ul>
+                  <li>Open the <strong>Profile</strong> tab.</li>
+                  <li>Tap <strong>Delete account</strong> in the <em>Account &amp; privacy</em> section (it is also
+                    available under the settings gear icon).</li>
+                  <li>Confirm when asked.</li>
+                </ul>
+                <p>This permanently removes your profile, your uploaded documents, your public listing and your
+                login. It cannot be undone. Records that are shared with other people — a shift a nursery has
+                already run, or a review someone else wrote — are kept as part of their history, with your profile
+                no longer attached.</p>
+                <p>If you signed in with Apple, the app also revokes KFlex's access to your Apple ID as part of
+                deletion.</p>
+              </div>
+            </details>
 
-    <h3>My DBS or document is still pending</h3>
-    <p>Uploaded documents are checked by a person, not automatically. If yours has been pending for
-    more than 3 working days, email us and we will look at it.</p>
+            <details class="faq" id="cant-sign-in">
+              <summary>
+                I can't sign in
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>KFlex accepts an email and password, <strong>Sign in with Apple</strong> (on iPhone and iPad),
+                and <strong>Sign in with Google</strong>. These are separate logins: if you created your account
+                with Google, use the Google button rather than a password. If you forgot your password, use
+                <em>Forgot password?</em> on the sign-in screen to have a reset link emailed to you.</p>
+              </div>
+            </details>
 
-    <h3>A shift I applied for hasn't been confirmed</h3>
-    <p>Applying to a shift does not book it. The setting reviews applicants and accepts or declines
-    each one, and the shift stays visible to other staff until it is fully staffed. You will get a
-    notification either way.</p>
+            <details class="faq">
+              <summary>
+                I used Sign in with Apple and my name is blank
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>Apple only shares your name with an app the very first time you authorise it. If it did not come
+                through, open <strong>Profile → Edit profile</strong> and set your name there.</p>
+              </div>
+            </details>
 
-    <h3>How do I report a problem with another user?</h3>
-    <p>Email <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a> with the person's name
-    and the shift or conversation involved. We investigate every report and can suspend accounts.</p>
+            <details class="faq" id="documents-pending">
+              <summary>
+                My DBS or document is still pending
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>Uploaded documents are checked by a person, not automatically. If yours has been pending for
+                more than 3 working days, email us and we will look at it.</p>
+              </div>
+            </details>
 
-    <h3>How do I get a copy of my data, or have it corrected?</h3>
-    <p>See section 9 of the <a href="/privacy.html">Privacy Policy</a>, or email us — we respond to
-    access, correction and erasure requests within one month.</p>
+            <details class="faq" id="shift-not-confirmed">
+              <summary>
+                A shift I applied for hasn't been confirmed
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>Applying to a shift does not book it. The nursery reviews applicants and accepts or declines
+                each one, and the shift stays visible to other practitioners until it is fully staffed. You will get a
+                notification either way.</p>
+              </div>
+            </details>
 
-    <h2>Reporting a bug</h2>
-    <p>If something in the app is broken, it helps enormously if you tell us:</p>
-    <ul>
-      <li>What you tapped, and what happened instead of what you expected.</li>
-      <li>The screen it happened on.</li>
-      <li>Your device and app version — the version is shown at the bottom of the Settings screen.</li>
-    </ul>
+            <details class="faq" id="report-user">
+              <summary>
+                How do I report a problem with another user?
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>Email <a href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a> with the person's name
+                and the shift or conversation involved. We investigate every report and can suspend accounts.</p>
+              </div>
+            </details>
 
-    <h2>More information</h2>
-    <ul>
-      <li><a href="/privacy.html">Privacy Policy</a> — what we collect and why.</li>
-      <li><a href="/terms.html">Terms of Service</a> — the rules for using KFlex.</li>
-      <li><a href="/">Download the Android app</a>.</li>
-    </ul>
+            <details class="faq">
+              <summary>
+                How do I get a copy of my data, or have it corrected?
+                <span class="chev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></span>
+              </summary>
+              <div class="faq-body">
+                <p>See section 9 of the <a href="/privacy.html#s9">Privacy Policy</a>, or email us — we respond to
+                access, correction and erasure requests within one month.</p>
+              </div>
+            </details>
 
-    <div class="footer">
-      KFlex Recruitment &nbsp;·&nbsp; Built by Afrilex Kenya
-    </div>
+            <h2 class="section-title">Reporting a bug</h2>
+            <p>If something in the app is broken, it helps enormously if you tell us:</p>
+            <ul>
+              <li>What you tapped, and what happened instead of what you expected.</li>
+              <li>The screen it happened on.</li>
+              <li>Your device and app version — the version is shown at the bottom of the Settings screen.</li>
+            </ul>
+
+            <h2 class="section-title">More information</h2>
+            <ul>
+              <li><a href="/privacy.html">Privacy Policy</a> — what we collect and why.</li>
+              <li><a href="/terms.html">Terms of Service</a> — the rules for using KFlex.</li>
+              <li><a href="/">Download the app</a>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand"><img src="/icon.png" alt=""><b>KFlex</b></div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Home</a>
+          <a href="/support.html">Support</a>
+          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/terms.html">Terms of Service</a>
+        </nav>
+        <div class="footer-meta">© <span id="year"></span> KFlex Recruitment · Made for UK nurseries</div>
+      </div>
+    </footer>
   </div>
+
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // Opening an FAQ from a link (e.g. /support.html#delete-account) should expand it.
+    function openTarget() {
+      if (!location.hash) return;
+      const el = document.querySelector(location.hash);
+      if (el && el.tagName === 'DETAILS') el.open = true;
+    }
+    openTarget();
+    window.addEventListener('hashchange', openTarget);
+
+    // Keep the contact address in sync with the admin Company details setting.
+    (async function loadCompanyEmail() {
+      try {
+        const res = await fetch('/getCompanyInfo');
+        if (!res.ok) return;
+        const comp = await res.json();
+        if (comp.company && comp.company.email) {
+          document.querySelectorAll('a[href^="mailto:"]').forEach(a => {
+            a.href = 'mailto:' + comp.company.email;
+            a.innerText = comp.company.email;
+          });
+        }
+      } catch (_) {}
+    })();
+  </script>
 </body>
 </html>

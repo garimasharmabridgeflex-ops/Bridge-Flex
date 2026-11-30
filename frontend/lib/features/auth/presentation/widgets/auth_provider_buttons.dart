@@ -2,12 +2,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../app/theme.dart';
-import '../../../../shared/constants/legal_links.dart';
+import '../../../legal/presentation/legal_screen.dart';
 
 /// The "or" divider plus every third-party login KFlex offers, shared by the
 /// sign-in and sign-up screens so the two can never drift apart.
@@ -133,8 +133,8 @@ class _LegalConsentTextState extends State<LegalConsentText> {
   @override
   void initState() {
     super.initState();
-    _terms = TapGestureRecognizer()..onTap = () => _open(LegalLinks.terms);
-    _privacy = TapGestureRecognizer()..onTap = () => _open(LegalLinks.privacy);
+    _terms = TapGestureRecognizer()..onTap = () => _open(LegalDocument.terms);
+    _privacy = TapGestureRecognizer()..onTap = () => _open(LegalDocument.privacy);
   }
 
   @override
@@ -144,17 +144,10 @@ class _LegalConsentTextState extends State<LegalConsentText> {
     super.dispose();
   }
 
-  Future<void> _open(String url) async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    var opened = false;
-    try {
-      opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
-    } catch (_) {
-      opened = false;
-    }
-    if (!opened) {
-      messenger?.showSnackBar(SnackBar(content: Text("Couldn't open $url")));
-    }
+  void _open(LegalDocument doc) {
+    // Read in the app rather than handing the user to a browser, which was
+    // failing silently on devices with no default browser configured.
+    context.push('/legal/${doc.name}');
   }
 
   @override

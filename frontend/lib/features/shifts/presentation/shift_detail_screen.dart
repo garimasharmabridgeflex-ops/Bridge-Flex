@@ -8,6 +8,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
 import '../../../shared/constants/profile_options.dart';
+import '../../../shared/constants/statutory_pay.dart';
 import '../../../shared/widgets/chip_multi_select.dart';
 import '../../../shared/widgets/empty_state.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -20,7 +21,6 @@ import '../data/bookmarks_provider.dart';
 import '../domain/shift.dart';
 import 'browse_shifts_screen.dart';
 import 'my_shifts_screen.dart';
-import 'widgets/shift_card.dart' show kDefaultNurseryPhotos;
 
 final shiftDetailProvider = StreamProvider.autoDispose.family<Shift?, String>((ref, shiftId) {
   final repo = ref.watch(shiftRepositoryProvider);
@@ -334,8 +334,7 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                   : (isOwner ? profile?.logoUrl : nurseryProfile?.logoUrl)?.isNotEmpty == true
                       ? (isOwner ? profile!.logoUrl : nurseryProfile!.logoUrl)
                       : null;
-          final heroPhotoUrl = authenticHeroPhoto ??
-              kDefaultNurseryPhotos[shift.id.hashCode.abs() % kDefaultNurseryPhotos.length];
+          final heroPhotoUrl = authenticHeroPhoto;
 
           return SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(
@@ -365,13 +364,27 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.card),
-                        child: Image.network(
-                          heroPhotoUrl,
-                          width: double.infinity,
-                          height: 200,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(color: const Color(0xFF1B2A4A)),
-                        ),
+                        child: heroPhotoUrl == null
+                            ? Container(
+                                width: double.infinity,
+                                height: 200,
+                                color: const Color(0xFF1B2A4A),
+                                child: const Center(
+                                  child: Icon(Icons.child_care_rounded, size: 56, color: Colors.white24),
+                                ),
+                              )
+                            : Image.network(
+                                heroPhotoUrl,
+                                width: double.infinity,
+                                height: 200,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  color: const Color(0xFF1B2A4A),
+                                  child: const Center(
+                                    child: Icon(Icons.child_care_rounded, size: 56, color: Colors.white24),
+                                  ),
+                                ),
+                              ),
                       ),
                       Positioned.fill(
                         child: Container(
@@ -730,7 +743,7 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
 
                 const SizedBox(height: 12),
 
-                // Pay Breakdown Callout (Statutory 12.07% Holiday Pay)
+                // Pay Breakdown Callout (statutory rolled-up holiday pay)
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
@@ -761,7 +774,7 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'Gross rate of £${shift.payRate.toStringAsFixed(2)}/hr includes 12.07% statutory rolled-up holiday pay under UK Working Time Regulations.',
+                              'Gross rate of £${shift.payRate.toStringAsFixed(2)}/hr includes ${StatutoryHolidayPay.label} statutory rolled-up holiday pay under UK Working Time Regulations.',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: Color(0xFF64748B),
@@ -820,7 +833,7 @@ class _ShiftDetailScreenState extends ConsumerState<ShiftDetailScreen> {
                                 ],
                                 Text(
                                   isOwner
-                                      ? 'Enforced by K Flex'
+                                      ? 'Enforced by KFlex'
                                       : (isEligible ? 'Verified' : 'Action Required'),
                                   style: TextStyle(
                                     fontSize: 11,

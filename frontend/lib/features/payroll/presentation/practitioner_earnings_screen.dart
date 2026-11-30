@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../../core/live/live_refresh.dart';
+import '../../../shared/constants/statutory_pay.dart';
 import '../domain/payroll_models.dart';
 
 final practitionerEarningsProvider = FutureProvider.autoDispose<PractitionerEarningsSummary>((ref) {
@@ -394,7 +395,7 @@ class _PractitionerEarningsScreenState extends ConsumerState<PractitionerEarning
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 2),
-                                const Text('Holiday (12.07%)', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
+                                Text('Holiday (${StatutoryHolidayPay.label})', style: const TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.w500)),
                               ],
                             ),
                           ),

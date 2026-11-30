@@ -14,6 +14,7 @@ import '../features/onboarding/presentation/onboarding_router_screen.dart';
 import '../features/chat/presentation/chat_list_screen.dart';
 import '../features/chat/presentation/chat_screen.dart';
 import '../features/documents/presentation/dbs_upload_screen.dart';
+import '../features/legal/presentation/legal_screen.dart';
 import '../features/home/presentation/home_shell.dart';
 import '../features/home/presentation/splash_screen.dart';
 import '../features/notifications/presentation/notifications_screen.dart';
@@ -59,10 +60,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loggingIn = state.matchedLocation == '/sign-in';
       final signingUp = state.matchedLocation == '/sign-up';
       final resettingPassword = state.matchedLocation == '/forgot-password';
+      // The legal pages are readable before sign-in, during onboarding and
+      // from every role — App Review expects the privacy policy to be
+      // reachable from the sign-up screen without an account.
+      final onLegal = state.matchedLocation.startsWith('/legal');
 
       if (user == null) {
-        return (loggingIn || signingUp || resettingPassword) ? null : '/sign-in';
+        return (loggingIn || signingUp || resettingPassword || onLegal) ? null : '/sign-in';
       }
+
+      if (onLegal) return null;
 
       // Admin accounts (Firebase "admin" custom claim, set out-of-band —
       // see backend/services/core/function/documents.go isAdmin) skip the
@@ -163,6 +170,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/subscriptions', builder: (_, _) => const SubscriptionsScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      GoRoute(
+        path: '/legal/:doc',
+        builder: (_, state) => LegalScreen(
+          initial: LegalDocument.fromName(state.pathParameters['doc']),
+        ),
+      ),
       GoRoute(
         path: '/settings/change-password',
         builder: (_, _) => const ChangePasswordScreen(),

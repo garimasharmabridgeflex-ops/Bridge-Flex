@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../../app/providers.dart';
 import '../../../core/api/api_client.dart';
@@ -55,14 +56,14 @@ class PolicyRepository {
           type: 'terms',
           version: 1,
           title: 'Terms of Service',
-          content: 'I agree to the K Flex platform terms and conditions of service.',
+          content: 'I agree to the KFlex platform terms and conditions of service.',
         ),
         const RequiredPolicy(
           id: 'default_privacy',
           type: 'privacy',
           version: 1,
           title: 'Privacy Policy',
-          content: 'I have read and agree to the K Flex data privacy policy.',
+          content: 'I have read and agree to the KFlex data privacy policy.',
         ),
         const RequiredPolicy(
           id: 'default_safeguarding',
@@ -75,7 +76,10 @@ class PolicyRepository {
     }
   }
 
-  Future<void> acceptPolicies(List<RequiredPolicy> policies, {String appVersion = '1.6.0'}) async {
+  Future<void> acceptPolicies(List<RequiredPolicy> policies, {String? appVersion}) async {
+    // The acceptance record must name the build it was made in, so read the
+    // installed version rather than a constant that goes stale each release.
+    final version = appVersion ?? (await PackageInfo.fromPlatform()).version;
     final acceptances = policies
         .map((p) => {
               'policyType': p.type,
@@ -87,7 +91,7 @@ class PolicyRepository {
       ApiFunction.acceptPolicies,
       body: {
         'acceptances': acceptances,
-        'appVersion': appVersion,
+        'appVersion': version,
       },
     );
   }

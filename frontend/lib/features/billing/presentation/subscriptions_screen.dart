@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
 import '../../../core/api/api_exception.dart';
+import '../../../shared/constants/statutory_pay.dart';
 import '../../../shared/widgets/shimmer_box.dart';
 import '../../profile/domain/profile.dart';
 import '../domain/billing_models.dart';
@@ -331,7 +332,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                           icon: trial.isExpired ? Icons.timer_off_outlined : Icons.timer_outlined,
                           details: trial.isExpired
                               ? 'Your free trial has concluded. Select an ongoing membership plan or choose Pay As You Go to continue posting shifts.'
-                              : 'Your nursery is currently enjoying full access to the Bridge-Flex marketplace. Staffing hours worked are billed separately.',
+                              : 'Your nursery is currently enjoying full access to the KFlex marketplace. Staffing hours worked are billed separately.',
                         );
                       }
                       if (sub.isPastDue) {
@@ -400,7 +401,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                 badgeColor: const Color(0xFF10B981),
                 icon: Icons.check_circle_outline_rounded,
                 details:
-                    'Practitioners do not pay platform subscriptions on Bridge-Flex. You keep your full hourly earnings plus accrued 12.07% statutory holiday pay.',
+                    'Practitioners do not pay platform subscriptions on KFlex. You keep your full hourly earnings plus accrued ${StatutoryHolidayPay.label} statutory holiday pay.',
               ),
             ],
             if (isNursery) ...[
@@ -477,7 +478,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                     const SizedBox(height: 12),
                     _PractitionerBenefitRow(
                       icon: Icons.beach_access_rounded,
-                      title: '12.07% Statutory Holiday Pay',
+                      title: '${StatutoryHolidayPay.label} Statutory Holiday Pay',
                       desc: 'Accrued automatically on every completed shift and clearly itemized on weekly payslips.',
                     ),
                     const SizedBox(height: 12),

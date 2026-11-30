@@ -2,7 +2,7 @@
 /// `GetActiveRateCard` endpoint.
 ///
 /// A nursery is quoted the staffing charge and nothing else: practitioner pay
-/// is set by K Flex admin (owner brief §3) and is deliberately not modelled
+/// is set by KFlex admin (owner brief §3) and is deliberately not modelled
 /// here, so there is no way to leak it into the posting flow. Both rates are
 /// snapshotted onto the shift server-side, so what is displayed before
 /// publishing is exactly what the invoice will use.

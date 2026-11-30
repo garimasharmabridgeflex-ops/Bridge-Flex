@@ -427,8 +427,8 @@ class StaffDetails extends StatelessWidget {
                 avatar: const Icon(Icons.verified_user_rounded, color: AppColors.mint, size: 18),
                 label: Text(
                   profile.dbsExpiryDate != null
-                      ? 'DBS Checked by K Flex · expires ${profile.dbsExpiryDate!.day}/${profile.dbsExpiryDate!.month}/${profile.dbsExpiryDate!.year}'
-                      : 'DBS Checked by K Flex',
+                      ? 'DBS Checked by KFlex · expires ${profile.dbsExpiryDate!.day}/${profile.dbsExpiryDate!.month}/${profile.dbsExpiryDate!.year}'
+                      : 'DBS Checked by KFlex',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               )

@@ -4,328 +4,747 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KFlex — Flexible Nursery Staffing &amp; Shifts</title>
+  <meta name="description" content="KFlex connects nurseries with DBS-checked childcare practitioners for individual shifts. Post a shift, review applicants, and get it covered fast.">
+  <meta name="theme-color" content="#1B2A4A">
   <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --indigo: #3F4CE0;
-      --indigo-deep: #2A2F8F;
-      --coral: #E0447A;
-      --mint: #1FB894;
-      --amber: #F4C430;
-      --bg: #0B1020;
-      --surface: #141A2E;
-      --surface-2: #1C2340;
-      --border: rgba(255,255,255,0.08);
-      --text: #F8FAFC;
-      --text-muted: #97A1C4;
+      /* Palette taken from frontend/lib/app/theme.dart */
+      --navy: #1B2A4A;
+      --navy-dark: #0F172A;
+      --navy-light: #2D426E;
+      --blue: #2563EB;
+      --mint: #10B981;
+      --mint-dark: #059669;
+      --amber: #D97706;
+      --red: #DC2626;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-2: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --text-dim: #64748B;
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --shadow-card: 0 18px 40px -22px rgba(15, 23, 42, 0.28);
+      --shadow-soft: 0 10px 28px -18px rgba(15, 23, 42, 0.3);
+      --max: 1120px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
+      line-height: 1.6;
       overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    /* Ambient background glow */
-    body::before, body::after {
-      content: '';
-      position: fixed;
-      border-radius: 50%;
-      filter: blur(120px);
-      opacity: 0.35;
-      z-index: 0;
-      pointer-events: none;
-    }
-    body::before {
-      width: 480px; height: 480px;
-      background: var(--indigo);
-      top: -160px; left: -120px;
-    }
-    body::after {
-      width: 420px; height: 420px;
-      background: var(--coral);
-      bottom: -140px; right: -100px;
-    }
+    a { color: inherit; }
+    img { max-width: 100%; display: block; }
 
-    .wrap {
-      position: relative;
-      z-index: 1;
-      max-width: 500px;
-      margin: 0 auto;
-      padding: 52px 24px 44px;
+    /* ── Ambient background ───────────────────────────────────────────── */
+    .bg-glow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .bg-glow::before, .bg-glow::after {
+      content: ''; position: absolute; border-radius: 50%; filter: blur(130px);
     }
+    .bg-glow::before {
+      width: 640px; height: 640px;
+      background: var(--navy);
+      opacity: 0.10;
+      top: -300px; left: -200px;
+    }
+    .bg-glow::after {
+      width: 540px; height: 540px;
+      background: var(--mint);
+      opacity: 0.16;
+      bottom: -260px; right: -180px;
+    }
+    .bg-grid {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(15,23,42,0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(15,23,42,0.045) 1px, transparent 1px);
+      background-size: 64px 64px;
+      mask-image: radial-gradient(ellipse 90% 55% at 50% 0%, #000 30%, transparent 78%);
+      -webkit-mask-image: radial-gradient(ellipse 90% 55% at 50% 0%, #000 30%, transparent 78%);
+    }
+    .page { position: relative; z-index: 1; }
 
-    /* ── Hero ─────────────────────────────────────────────────────────── */
-    .hero { text-align: center; margin-bottom: 34px; }
-    .logo {
-      width: 92px; height: 92px;
-      border-radius: 26px;
-      display: block;
-      margin: 0 auto 20px;
-      box-shadow: 0 16px 40px rgba(63, 76, 224, 0.45), 0 0 0 1px rgba(255,255,255,0.08);
-    }
-    .hero h1 {
-      font-size: 32px;
-      font-weight: 800;
-      letter-spacing: -0.6px;
-      margin-bottom: 8px;
-    }
-    .hero p {
-      color: var(--text-muted);
-      font-size: 15px;
-      line-height: 1.55;
-      max-width: 380px;
-      margin: 0 auto;
-    }
+    .container { width: 100%; max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    section { position: relative; }
 
-    /* ── Platform cards ────────────────────────────────────────────────── */
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 22px;
-      padding: 24px 22px;
-      margin-bottom: 16px;
-      box-shadow: 0 20px 44px rgba(0,0,0,0.35);
+    /* ── Nav ──────────────────────────────────────────────────────────── */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(248, 250, 252, 0.86);
+      border-bottom: 1px solid transparent;
+      transition: border-color 0.25s ease, background 0.25s ease;
     }
-    .card-head {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      margin-bottom: 16px;
+    .nav.scrolled { border-bottom-color: var(--border); background: rgba(255, 255, 255, 0.92); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 72px; }
+    .brand {
+      display: inline-flex; align-items: center; gap: 11px;
+      text-decoration: none; font-weight: 800; font-size: 19px;
+      letter-spacing: -0.4px; flex-shrink: 0; color: var(--navy);
     }
-    .platform-badge {
-      width: 44px; height: 44px;
-      border-radius: 13px;
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0;
-    }
-    .platform-badge.android { background: linear-gradient(135deg, var(--mint), #14876c); }
-    .platform-badge.ios { background: linear-gradient(135deg, #4B5563, #1F2937); }
-    .platform-badge.admin { background: linear-gradient(135deg, var(--indigo), var(--indigo-deep)); }
-    .platform-badge svg { width: 22px; height: 22px; fill: #fff; }
-    .card-title { font-size: 17px; font-weight: 700; }
-    .card-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 1px; }
+    .brand img { width: 38px; height: 38px; border-radius: 11px; box-shadow: 0 6px 16px rgba(15,23,42,0.16); }
+    .nav-links { display: flex; align-items: center; gap: 30px; list-style: none; }
+    .nav-links a { text-decoration: none; font-size: 14.5px; font-weight: 600; color: var(--text-muted); transition: color 0.18s ease; }
+    .nav-links a:hover { color: var(--navy); }
+    .nav-cta { display: flex; align-items: center; gap: 12px; }
 
     .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      width: 100%;
-      padding: 14px 20px;
-      border: none;
-      border-radius: 14px;
-      font-family: inherit;
-      font-weight: 700;
-      font-size: 15px;
-      text-decoration: none;
-      cursor: pointer;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      padding: 13px 22px; border: 1px solid transparent; border-radius: 12px;
+      font-family: inherit; font-weight: 700; font-size: 14.5px;
+      text-decoration: none; cursor: pointer; white-space: nowrap;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease;
     }
-    .btn:active { transform: scale(0.98); }
-    .btn svg { width: 19px; height: 19px; fill: currentColor; flex-shrink: 0; }
+    .btn:active { transform: translateY(1px) scale(0.995); }
+    .btn svg { width: 18px; height: 18px; fill: currentColor; flex-shrink: 0; }
     .btn-primary {
-      background: linear-gradient(135deg, var(--indigo), #5260F0);
-      color: #fff;
-      box-shadow: 0 10px 24px rgba(63, 76, 224, 0.4);
+      background: var(--navy); color: #fff;
+      box-shadow: 0 12px 24px -12px rgba(27, 42, 74, 0.65);
     }
-    .btn-primary:hover {
-      box-shadow: 0 12px 28px rgba(63, 76, 224, 0.55);
-      opacity: 0.95;
+    .btn-primary:hover { background: var(--navy-light); transform: translateY(-1px); box-shadow: 0 16px 30px -12px rgba(27, 42, 74, 0.7); }
+    .btn-ghost { background: #fff; border-color: var(--border-strong); color: var(--navy); }
+    .btn-ghost:hover { background: var(--surface-2); border-color: var(--navy-light); }
+    .btn-sm { padding: 10px 17px; font-size: 13.5px; border-radius: 10px; }
+    .btn-block { width: 100%; }
+
+    /* ── Hero ─────────────────────────────────────────────────────────── */
+    .hero { padding: 72px 0 84px; }
+    .hero-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; align-items: center; gap: 56px; }
+    .eyebrow {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 14px; border-radius: 999px;
+      border: 1px solid #A7F3D0; background: #ECFDF5;
+      color: #047857; font-size: 12.5px; font-weight: 700;
+      letter-spacing: 0.3px; text-transform: uppercase; margin-bottom: 22px;
     }
-    .btn-secondary {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
+    .eyebrow .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--mint); box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
     }
-    .btn-secondary:hover {
-      background: #232c4e;
+    .hero h1 {
+      font-size: clamp(2.4rem, 5vw, 3.9rem);
+      line-height: 1.04; letter-spacing: -1.6px; font-weight: 800;
+      margin-bottom: 20px; color: var(--navy);
+    }
+    .hero h1 .accent {
+      background: linear-gradient(100deg, var(--blue) 5%, var(--mint) 95%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero-sub { font-size: 17px; line-height: 1.65; color: var(--text-muted); max-width: 520px; margin-bottom: 32px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 28px; }
+    .hero-proof {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px;
+      padding-top: 24px; border-top: 1px solid var(--border); max-width: 520px;
+    }
+    .hero-proof span { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+    .hero-proof svg { width: 15px; height: 15px; fill: var(--mint); flex-shrink: 0; }
+
+    /* ── Phone mockup (light app UI) ──────────────────────────────────── */
+    .phone-shell { position: relative; justify-self: center; width: 300px; }
+    .phone-shell::before {
+      content: ''; position: absolute; inset: -34px -44px;
+      background: radial-gradient(circle at 50% 40%, rgba(37, 99, 235, 0.14), transparent 68%);
+      filter: blur(26px); z-index: -1;
+    }
+    .phone {
+      position: relative; width: 300px; height: 610px;
+      border-radius: 44px; padding: 11px;
+      background: linear-gradient(160deg, #24365C, #16223C 45%, #1B2A4A);
+      box-shadow: 0 40px 80px -34px rgba(15, 23, 42, 0.55), inset 0 0 0 1px rgba(255,255,255,0.14);
+      transform: rotate(-2.5deg);
+    }
+    .phone-screen {
+      height: 100%; border-radius: 35px;
+      background: linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 100%);
+      overflow: hidden; display: flex; flex-direction: column; padding: 0 17px 18px;
+      box-shadow: inset 0 0 0 1px rgba(15,23,42,0.06);
+    }
+    .phone-notch { width: 104px; height: 24px; background: #0F172A; border-radius: 0 0 16px 16px; margin: 0 auto 14px; }
+    .screen-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .screen-top .who { font-size: 11px; color: var(--text-dim); font-weight: 600; }
+    .screen-top .name { font-size: 15px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); }
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--navy), var(--blue));
+      display: grid; place-items: center; font-size: 12px; font-weight: 800; color: #fff;
+    }
+    .screen-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.9px; font-weight: 700; color: var(--text-dim); margin-bottom: 10px; }
+    .shift-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 15px; margin-bottom: 12px; box-shadow: var(--shadow-soft);
+    }
+    .shift-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .shift-title { font-size: 13.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); }
+    .shift-place { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+    .pill {
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.4px;
+      padding: 4px 9px; border-radius: 999px;
+      background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; white-space: nowrap;
+    }
+    .shift-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 13px; }
+    .chip {
+      font-size: 10px; font-weight: 600; padding: 4px 9px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted);
+    }
+    .mini-btn {
+      width: 100%; padding: 10px; border-radius: 10px; border: none;
+      background: var(--blue); color: #fff; font-family: inherit;
+      font-size: 12px; font-weight: 800; letter-spacing: 0.2px;
+    }
+    .shift-card.ghost { background: #fff; border-color: var(--border); opacity: 0.85; box-shadow: none; }
+    .screen-nav { margin-top: auto; display: flex; justify-content: space-around; padding-top: 14px; border-top: 1px solid var(--border); }
+    .screen-nav i { display: block; width: 22px; height: 6px; border-radius: 3px; background: var(--border-strong); }
+    .screen-nav i.active { background: var(--blue); width: 34px; }
+
+    /* ── Value strip ──────────────────────────────────────────────────── */
+    .strip { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
+    .strip-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); }
+    .strip-item { background: var(--surface); padding: 26px 22px; text-align: center; }
+    .strip-item .k { font-size: 15px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 4px; color: var(--navy); }
+    .strip-item .v { font-size: 12.5px; color: var(--text-dim); font-weight: 500; }
+
+    /* ── Section headers ──────────────────────────────────────────────── */
+    .section { padding: 92px 0; }
+    .section-head { max-width: 640px; margin: 0 auto 54px; text-align: center; }
+    .section-tag { font-size: 12px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase; color: var(--blue); margin-bottom: 12px; }
+    .section-head h2 {
+      font-size: clamp(1.7rem, 3.4vw, 2.5rem); font-weight: 800;
+      letter-spacing: -1px; line-height: 1.15; margin-bottom: 14px; color: var(--navy);
+    }
+    .section-head p { color: var(--text-muted); font-size: 15.5px; }
+
+    /* ── What the platform is ───────────────────────────────────────── */
+    .platform-intro {
+      max-width: 760px; margin: 0 auto 44px; text-align: center;
+      font-size: 16.5px; line-height: 1.72; color: var(--text-muted);
+    }
+    .platform-intro strong { color: var(--navy); font-weight: 800; }
+    .audience-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .audience {
+      position: relative; padding: 32px 30px;
+      border-radius: var(--radius-lg);
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow-card); overflow: hidden;
+    }
+    .audience::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--navy); }
+    .audience.staff::after { background: var(--mint); }
+    .audience-tag {
+      display: inline-block; font-size: 11px; font-weight: 800;
+      letter-spacing: 1.4px; text-transform: uppercase;
+      color: var(--blue); margin-bottom: 12px;
+    }
+    .audience.staff .audience-tag { color: var(--mint-dark); }
+    .audience h3 { font-size: 21px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 10px; color: var(--navy); }
+    .audience p { font-size: 14.2px; color: var(--text-muted); line-height: 1.65; margin-bottom: 20px; }
+    .audience ul { list-style: none; display: grid; gap: 11px; }
+    .audience li { display: flex; gap: 10px; font-size: 13.6px; color: var(--text-muted); line-height: 1.5; }
+    .audience li svg { width: 16px; height: 16px; fill: var(--mint); flex-shrink: 0; margin-top: 2px; }
+
+    /* ── Steps ────────────────────────────────────────────────────────── */
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .step {
+      padding: 28px 24px; border-radius: var(--radius-md);
+      background: var(--surface); border: 1px solid var(--border);
+      box-shadow: var(--shadow-soft);
+    }
+    .step-num {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 13px; font-weight: 800;
+      background: #EFF6FF; border: 1px solid #BFDBFE; color: var(--blue);
+      margin-bottom: 16px;
+    }
+    .step h3 { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 8px; color: var(--navy); }
+    .step p { font-size: 13.8px; color: var(--text-muted); line-height: 1.62; }
+
+    /* ── Features ─────────────────────────────────────────────────────── */
+    .features-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .feature-card {
+      padding: 26px 24px; border-radius: var(--radius-md);
+      background: var(--surface); border: 1px solid var(--border);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .feature-card:hover { transform: translateY(-3px); border-color: var(--border-strong); box-shadow: var(--shadow-card); }
+    .feature-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px; }
+    .feature-icon svg { width: 20px; height: 20px; fill: #fff; }
+    .fi-indigo { background: var(--navy); }
+    .fi-coral { background: var(--mint-dark); }
+    .fi-mint { background: var(--blue); }
+    .fi-amber { background: var(--amber); }
+    .feature-card h3 { font-size: 15.5px; font-weight: 800; letter-spacing: -0.3px; margin-bottom: 7px; color: var(--navy); }
+    .feature-card p { font-size: 13.6px; color: var(--text-muted); line-height: 1.62; }
+
+    /* ── Download ─────────────────────────────────────────────────────── */
+    .download { padding: 0 0 92px; }
+    .download-panel {
+      border-radius: var(--radius-lg); padding: 44px;
+      background:
+        radial-gradient(ellipse 70% 120% at 12% 0%, rgba(37,99,235,0.30), transparent 62%),
+        radial-gradient(ellipse 60% 110% at 92% 100%, rgba(16,185,129,0.22), transparent 60%),
+        var(--navy);
+      border: 1px solid var(--navy-dark);
+      box-shadow: 0 30px 60px -30px rgba(15, 23, 42, 0.55);
+    }
+    .download-head { text-align: center; margin-bottom: 38px; }
+    .download-head h2 { font-size: clamp(1.6rem, 3.2vw, 2.3rem); font-weight: 800; letter-spacing: -1px; margin-bottom: 10px; color: #fff; }
+    .download-head p { color: #C7D2E4; font-size: 15px; }
+    .platform-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; max-width: 780px; margin: 0 auto; }
+    .platform {
+      background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16);
+      border-radius: var(--radius-md); padding: 24px;
+      display: flex; flex-direction: column; gap: 16px;
+      backdrop-filter: blur(6px);
+    }
+    .platform-head { display: flex; align-items: center; gap: 13px; }
+    .platform-badge { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+    .platform-badge svg { width: 22px; height: 22px; fill: #fff; }
+    .pb-android { background: var(--mint-dark); }
+    .pb-ios { background: rgba(255,255,255,0.18); }
+    .platform-head h3 { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; color: #fff; }
+    .platform-head span { display: block; font-size: 12.5px; color: #B7C3D8; font-weight: 500; margin-top: 1px; }
+    .platform .btn-primary { background: #fff; color: var(--navy); box-shadow: none; }
+    .platform .btn-primary:hover { background: #EDF2F9; }
+    .platform .btn-ghost { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.3); color: #fff; }
+    .platform .btn-ghost:hover { background: rgba(255,255,255,0.16); }
+    .platform-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: #AEBBD2; font-weight: 500; }
+    .tag-ok { color: #6EE7B7; font-weight: 700; }
+    .install-note {
+      display: flex; gap: 13px; max-width: 780px; margin: 24px auto 0;
+      padding: 15px 18px; border-radius: 14px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18);
+      font-size: 12.8px; line-height: 1.55; color: #C7D2E4;
+    }
+    .install-note svg { width: 18px; height: 18px; fill: #93C5FD; flex-shrink: 0; margin-top: 1px; }
+    .install-note b { color: #fff; font-weight: 700; }
+
+    /* ── Final CTA ────────────────────────────────────────────────────── */
+    .final-cta { padding: 70px 0 88px; text-align: center; border-top: 1px solid var(--border); background: var(--surface); }
+    .final-cta h2 { font-size: clamp(1.6rem, 3.4vw, 2.3rem); font-weight: 800; letter-spacing: -1px; margin-bottom: 12px; color: var(--navy); }
+    .final-cta p { color: var(--text-muted); font-size: 15px; margin-bottom: 28px; }
+    .final-cta .hero-actions { justify-content: center; margin-bottom: 0; }
+
+    /* ── Footer ───────────────────────────────────────────────────────── */
+    .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 40px 0 34px; }
+    .footer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; flex-wrap: wrap; margin-bottom: 28px; }
+    .footer-brand { display: flex; align-items: center; gap: 11px; }
+    .footer-brand img { width: 34px; height: 34px; border-radius: 10px; }
+    .footer-brand b { font-size: 16px; font-weight: 800; letter-spacing: -0.3px; color: var(--navy); }
+    .footer-brand p { font-size: 12.8px; color: var(--text-dim); margin-top: 2px; }
+    .footer-links { display: flex; gap: 26px; flex-wrap: wrap; }
+    .footer-links a { font-size: 13.5px; font-weight: 600; color: var(--text-muted); text-decoration: none; transition: color 0.18s ease; }
+    .footer-links a:hover { color: var(--navy); }
+    .footer-bottom {
+      padding-top: 22px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text-dim);
     }
 
-    .meta-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 12px;
-      font-size: 12px;
-      color: var(--text-muted);
+    /* ── Responsive ───────────────────────────────────────────────────── */
+    @media (max-width: 940px) {
+      .hero { padding: 56px 0 64px; }
+      .hero-grid { grid-template-columns: 1fr; gap: 48px; text-align: center; }
+      .hero-sub { margin-left: auto; margin-right: auto; }
+      .hero-actions { justify-content: center; }
+      .hero-proof { margin: 0 auto; justify-content: center; }
+      .phone-shell { transform: scale(0.94); }
+      .strip-grid { grid-template-columns: repeat(2, 1fr); }
+      .features-grid, .steps { grid-template-columns: repeat(2, 1fr); }
     }
-    /* ── Install note ─────────────────────────────────────────────────── */
-    .note {
-      display: flex;
-      gap: 10px;
-      background: rgba(63, 76, 224, 0.08);
-      border: 1px solid rgba(63, 76, 224, 0.22);
-      border-radius: 14px;
-      padding: 13px 15px;
-      font-size: 12.5px;
-      line-height: 1.5;
-      color: var(--text-muted);
-      margin-bottom: 20px;
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .nav-inner { height: 64px; }
+      .section { padding: 66px 0; }
+      .download-panel { padding: 30px 20px; }
+      .platform-grid { grid-template-columns: 1fr; }
+      .features-grid, .steps, .audience-grid { grid-template-columns: 1fr; }
+      .audience { padding: 26px 22px; }
+      .footer-top { flex-direction: column; gap: 22px; }
+      .footer-links { gap: 18px; }
     }
-    .note svg { width: 17px; height: 17px; fill: var(--indigo); flex-shrink: 0; margin-top: 1px; }
-    .note b { color: var(--text); }
-
-    /* ── Feature strip ────────────────────────────────────────────────── */
-    .features {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin: 28px 0;
+    @media (max-width: 400px) {
+      .container { padding: 0 18px; }
+      .phone { width: 264px; height: 540px; }
+      .phone-shell { width: 264px; }
+      .hero-actions .btn { width: 100%; }
+      .strip-grid { grid-template-columns: 1fr; }
     }
-    .feature {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px 10px;
-      text-align: center;
-    }
-    .feature .icon {
-      width: 34px; height: 34px;
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      margin: 0 auto 10px;
-    }
-    .feature .icon svg { width: 18px; height: 18px; fill: #fff; }
-    .feature:nth-child(1) .icon { background: var(--indigo); }
-    .feature:nth-child(2) .icon { background: var(--coral); }
-    .feature:nth-child(3) .icon { background: var(--mint); }
-    .feature span {
-      display: block;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--text-muted);
-      line-height: 1.3;
-    }
-
-    .footer {
-      text-align: center;
-      font-size: 12px;
-      color: var(--text-muted);
-      opacity: 0.8;
-      line-height: 1.8;
-    }
-    .footer a {
-      color: var(--text-muted);
-      text-decoration: none;
-    }
-    .footer a:hover {
-      color: var(--text);
-      text-decoration: underline;
-    }
-
-    @media (max-width: 380px) {
-      .wrap { padding: 40px 18px 32px; }
-      .hero h1 { font-size: 26px; }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; transition: none !important; }
+      html { scroll-behavior: auto; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="hero">
-      <img src="/icon.png" alt="KFlex" class="logo">
-      <h1>KFlex</h1>
-      <p>Flexible nursery staffing — post shifts, get matched, and manage your childcare team seamlessly.</p>
-    </div>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
 
-    <!-- Android -->
-    <div class="card">
-      <div class="card-head">
-        <div class="platform-badge android">
-          <svg viewBox="0 0 24 24"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-9.34 0L5.25 5.67c-.19-.28-.55-.37-.83-.22-.3.16-.42.54-.26.85L6 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
-        </div>
-        <div>
-          <div class="card-title">Android</div>
-          <div class="card-sub">Direct download · works on all Android phones</div>
-        </div>
-      </div>
-      <a href="/app-release.apk?v=1.7.9-20" class="btn btn-primary" download id="android-download-link">
-        <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
-        Download Android APK
-      </a>
-      <div class="meta-row">
-        <span>One build for every Android phone — no need to pick a version</span>
-        <span style="color: var(--mint); font-weight: 600;">Android 8.0+</span>
-      </div>
-    </div>
-
-    <!-- iOS -->
-    <div class="card">
-      <div class="card-head">
-        <div class="platform-badge ios">
-          <svg viewBox="0 0 24 24"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.99-.19 1.94-.87 3.05-.79 1.32.11 2.32.62 3.09 1.69-2.94 1.76-2.47 5.58.34 6.68-.61 1.6-1.4 3.19-2.56 4.59zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.35 4.5-3.74 4.25z"/></svg>
-        </div>
-        <div>
-          <div class="card-title">iOS</div>
-          <div class="card-sub">TestFlight beta · iPhone, iOS 15+</div>
+  <div class="page">
+    <!-- ── Navigation ─────────────────────────────────────────────────── -->
+    <header class="nav" id="nav">
+      <div class="container nav-inner">
+        <a href="/" class="brand">
+          <img src="/icon.png" alt="">
+          KFlex
+        </a>
+        <nav aria-label="Main">
+          <ul class="nav-links">
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#download">Download</a></li>
+            <li><a href="/support.html">Support</a></li>
+          </ul>
+        </nav>
+        <div class="nav-cta">
+          <a href="#download" class="btn btn-primary btn-sm">Get the app</a>
         </div>
       </div>
-      <a href="https://testflight.apple.com/join/2W5haA7S" class="btn btn-secondary" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.99-.19 1.94-.87 3.05-.79 1.32.11 2.32.62 3.09 1.69-2.94 1.76-2.47 5.58.34 6.68-.61 1.6-1.4 3.19-2.56 4.59zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.35 4.5-3.74 4.25z"/></svg>
-        Join the iOS Beta
-      </a>
-      <div class="meta-row">
-        <span>Available via Apple TestFlight</span>
-      </div>
-    </div>
+    </header>
 
-    <!-- Admin Portal Card -->
-    <div class="card" style="border-color: rgba(63, 76, 224, 0.35);">
-      <div class="card-head">
-        <div class="platform-badge admin">
-          <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h2v7H7zm4-3h2v10h-2zm4 6h2v4h-2z"/></svg>
+    <main>
+      <!-- ── Hero ─────────────────────────────────────────────────────── -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <span class="eyebrow"><span class="dot"></span> Nursery staffing</span>
+            <h1>Nursery shifts,<br><span class="accent">filled fast.</span></h1>
+            <p class="hero-sub">
+              KFlex connects nurseries with qualified, DBS-checked childcare
+              practitioners for individual shifts. Post a shift, review applicants,
+              and get it covered — without agency fees.
+            </p>
+            <div class="hero-actions">
+              <a href="/app-release.apk?v=1.7.9-21" class="btn btn-primary" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
+                Download for Android
+              </a>
+              <a href="https://testflight.apple.com/join/2W5haA7S" class="btn btn-ghost" target="_blank" rel="noopener">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.99-.19 1.94-.87 3.05-.79 1.32.11 2.32.62 3.09 1.69-2.94 1.76-2.47 5.58.34 6.68-.61 1.6-1.4 3.19-2.56 4.59zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.35 4.5-3.74 4.25z"/></svg>
+                Join the iOS beta
+              </a>
+            </div>
+            <div class="hero-proof">
+              <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> DBS-checked practitioners</span>
+              <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Instant shift matching</span>
+              <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> In-app chat &amp; timesheets</span>
+            </div>
+          </div>
+
+          <!-- App preview -->
+          <div class="phone-shell" aria-hidden="true">
+            <div class="phone">
+              <div class="phone-screen">
+                <div class="phone-notch"></div>
+                <div class="screen-top">
+                  <div>
+                    <div class="who">Good morning</div>
+                    <div class="name">Sarah</div>
+                  </div>
+                  <div class="avatar">SJ</div>
+                </div>
+                <div class="screen-label">Nearby shifts</div>
+                <div class="shift-card">
+                  <div class="shift-head">
+                    <div>
+                      <div class="shift-title">Nursery Practitioner</div>
+                      <div class="shift-place">Little Oaks · Camden</div>
+                    </div>
+                    <span class="pill">NEW</span>
+                  </div>
+                  <div class="shift-meta">
+                    <span class="chip">Mon–Fri</span>
+                    <span class="chip">8am–4pm</span>
+                    <span class="chip">£14/hr</span>
+                  </div>
+                  <button class="mini-btn" type="button">Apply for shift</button>
+                </div>
+                <div class="shift-card ghost">
+                  <div class="shift-head">
+                    <div>
+                      <div class="shift-title">Room Leader</div>
+                      <div class="shift-place">Sunny Days · Islington</div>
+                    </div>
+                  </div>
+                  <div class="shift-meta">
+                    <span class="chip">Tomorrow</span>
+                    <span class="chip">£15/hr</span>
+                  </div>
+                </div>
+                <div class="screen-nav">
+                  <i class="active"></i><i></i><i></i><i></i>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div>
-          <div class="card-title">Nursery &amp; Executive Admin</div>
-          <div class="card-sub">Web-only desktop portal for management</div>
+      </section>
+
+      <!-- ── Value strip ──────────────────────────────────────────────── -->
+      <div class="strip">
+        <div class="container">
+          <div class="strip-grid">
+            <div class="strip-item">
+              <div class="k">Post &amp; fill in hours</div>
+              <div class="v">No agency back-and-forth</div>
+            </div>
+            <div class="strip-item">
+              <div class="k">Vetted practitioners</div>
+              <div class="v">DBS &amp; right-to-work checked</div>
+            </div>
+            <div class="strip-item">
+              <div class="k">Everything in one app</div>
+              <div class="v">Chat, timesheets &amp; reviews</div>
+            </div>
+            <div class="strip-item">
+              <div class="k">Made for nurseries</div>
+              <div class="v">Simple shift posting</div>
+            </div>
+          </div>
         </div>
       </div>
-      <a href="/admin/" class="btn btn-secondary">
-        <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg>
-        Open Admin Console
-      </a>
-      <div class="meta-row">
-        <span>Vetting, timesheets, payroll &amp; billing</span>
-      </div>
-    </div>
 
-    <div class="note">
-      <svg viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
-      <span><b>First install on Android?</b> Allow "Install from unknown sources" when prompted — this is standard for APK downloads outside Google Play.</span>
-    </div>
+      <!-- ── What the platform is ─────────────────────────────────────── -->
+      <section class="section" id="platform">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-tag">The platform</div>
+            <h2>What KFlex does</h2>
+          </div>
+          <p class="platform-intro">
+            <strong>KFlex is a shift-booking app for UK nurseries.</strong>
+            Nurseries post individual shifts — a room leader for a day, cover for sickness,
+            extra cover for a busy week. Qualified childcare practitioners nearby apply, and the
+            nursery chooses who to accept. KFlex handles the matching, messaging, documents and
+            records. The working arrangement for each shift is between the nursery and the
+            practitioner — KFlex does not employ either side.
+          </p>
+          <div class="audience-grid">
+            <div class="audience">
+              <span class="audience-tag">For nurseries</span>
+              <h3>Cover shifts without agency fees</h3>
+              <p>Cover a gap in hours instead of signing up to a long contract. You keep control of who you accept.</p>
+              <ul>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Post shifts with role, hours, location and rate</li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Review practitioners with verified DBS and right-to-work details</li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Chat, confirm attendance and keep timesheet records in one place</li>
+              </ul>
+            </div>
+            <div class="audience staff">
+              <span class="audience-tag">For childcare practitioners</span>
+              <h3>Pick up shifts that fit your week</h3>
+              <p>Choose when and where you work, near home, and build a verified track record as you go.</p>
+              <ul>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Browse nearby shifts by day, hours and rate</li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Apply in one tap and manage bookings in the app</li>
+                <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 16.17-4.17-4.16-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg> Build reviews and a profile nurseries can rely on</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <div class="features">
-      <div class="feature">
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5zm0 2.31L5 8v8l7 3.69L19 16V8l-7-3.69z"/></svg></div>
-        <span>Post &amp; Fill Shifts Fast</span>
-      </div>
-      <div class="feature">
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 12c2.7 0 8 1.34 8 4v2H4v-2c0-2.66 5.3-4 8-4zm0-2a4 4 0 1 1 0-8 4 4 0 0 1 0 8z"/></svg></div>
-        <span>DBS-Checked Staff</span>
-      </div>
-      <div class="feature">
-        <div class="icon"><svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></div>
-        <span>Built-in Chat &amp; Alerts</span>
-      </div>
-    </div>
+      <!-- ── How it works ─────────────────────────────────────────────── -->
+      <section class="section" id="how">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-tag">How it works</div>
+            <h2>From posted shift to covered shift</h2>
+            <p>One app for nurseries and practitioners — set up your profile once, then post or pick up shifts in a few taps.</p>
+          </div>
+          <div class="steps">
+            <div class="step">
+              <div class="step-num">01</div>
+              <h3>Create your profile</h3>
+              <p>Nurseries add their details and requirements. Practitioners add qualifications, availability and DBS information.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">02</div>
+              <h3>Post or apply</h3>
+              <p>Nurseries post a shift with the role, hours and rate. Nearby practitioners apply — the nursery decides who to accept.</p>
+            </div>
+            <div class="step">
+              <div class="step-num">03</div>
+              <h3>Work and get paid</h3>
+              <p>Chat in-app, confirm attendance and track the shift. Reviews build trust for the next booking.</p>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <div class="footer">
-      <a href="/support.html">Support</a> &nbsp;·&nbsp;
-      <a href="/privacy.html">Privacy Policy</a> &nbsp;·&nbsp;
-      <a href="/terms.html">Terms of Service</a> &nbsp;·&nbsp;
-      <a href="/admin/">Admin Console</a><br>
-      KFlex Recruitment &nbsp;·&nbsp; Built by Afrilex Kenya &nbsp;·&nbsp; <span id="build-date"></span>
-    </div>
+      <!-- ── Features ─────────────────────────────────────────────────── -->
+      <section class="section" id="features" style="padding-top: 0;">
+        <div class="container">
+          <div class="section-head">
+            <div class="section-tag">Features</div>
+            <h2>Everything you need to fill shifts</h2>
+            <p>Purpose-built for nursery staffing, with the tools both sides need to work together safely.</p>
+          </div>
+          <div class="features-grid">
+            <div class="feature-card">
+              <div class="feature-icon fi-indigo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3h-1V1h-2v2H8V1H6v2H5a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 18H5V9h14v12zm-8-9h6v6h-6z"/></svg>
+              </div>
+              <h3>Shift posting &amp; matching</h3>
+              <p>Publish a shift in seconds and reach practitioners nearby. Accept applicants as they come in.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon fi-mint">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 15-4-4 1.41-1.41L10 13.17l6.59-6.59L18 8l-8 8z"/></svg>
+              </div>
+              <h3>Verified credentials</h3>
+              <p>DBS certificates and right-to-work documents are reviewed by a person, not auto-approved.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon fi-coral">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
+              </div>
+              <h3>Built-in messaging</h3>
+              <p>Talk directly with the other party to a booked shift, with notifications for replies.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon fi-amber">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1s-2.4.84-2.82 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2zm2 15H7v-2h9v2zm3-4H7v-2h12v2zm0-4H7V8h12v2z"/></svg>
+              </div>
+              <h3>Timesheets &amp; payroll</h3>
+              <p>Shifts flow into timesheets and invoices, so records stay consistent from booking to payment.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon fi-indigo">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"/></svg>
+              </div>
+              <h3>Location-aware</h3>
+              <p>Shifts matched by area, so practitioners see work that is realistically commutable.</p>
+            </div>
+            <div class="feature-card">
+              <div class="feature-icon fi-mint">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+              </div>
+              <h3>Reviews that mean something</h3>
+              <p>Both sides rate each other after a shift, building a track record you can rely on.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Download ─────────────────────────────────────────────────── -->
+      <section class="download" id="download">
+        <div class="container">
+          <div class="download-panel">
+            <div class="download-head">
+              <h2>Get KFlex on your phone</h2>
+              <p>Free to download. Sign up as a nursery or as a practitioner.</p>
+            </div>
+            <div class="platform-grid">
+              <div class="platform">
+                <div class="platform-head">
+                  <div class="platform-badge pb-android">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-9.34 0L5.25 5.67c-.19-.28-.55-.37-.83-.22-.3.16-.42.54-.26.85L6 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>
+                  </div>
+                  <div>
+                    <h3>Android</h3>
+                    <span>Direct APK download</span>
+                  </div>
+                </div>
+                <a href="/app-release.apk?v=1.7.9-21" class="btn btn-primary btn-block" download id="android-download-link">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
+                  Download APK
+                </a>
+                <div class="platform-meta">
+                  <span>Version 1.7.9 · one build for all phones</span>
+                  <span class="tag-ok">Android 8.0+</span>
+                </div>
+              </div>
+
+              <div class="platform">
+                <div class="platform-head">
+                  <div class="platform-badge pb-ios">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.99-.19 1.94-.87 3.05-.79 1.32.11 2.32.62 3.09 1.69-2.94 1.76-2.47 5.58.34 6.68-.61 1.6-1.4 3.19-2.56 4.59zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.35 4.5-3.74 4.25z"/></svg>
+                  </div>
+                  <div>
+                    <h3>iOS</h3>
+                    <span>TestFlight beta</span>
+                  </div>
+                </div>
+                <a href="https://testflight.apple.com/join/2W5haA7S" class="btn btn-ghost btn-block" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8.99-.19 1.94-.87 3.05-.79 1.32.11 2.32.62 3.09 1.69-2.94 1.76-2.47 5.58.34 6.68-.61 1.6-1.4 3.19-2.56 4.59zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.35 4.5-3.74 4.25z"/></svg>
+                  Join the beta
+                </a>
+                <div class="platform-meta">
+                  <span>iPhone &amp; iPad via Apple TestFlight</span>
+                  <span class="tag-ok">iOS 16.1+</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="install-note">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+              <span><b>First Android install?</b> Allow “Install from unknown sources” when prompted — this is standard for apps installed outside Google Play.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Final CTA ────────────────────────────────────────────────── -->
+      <section class="final-cta">
+        <div class="container">
+          <h2>Cover your next shift today</h2>
+          <p>Download KFlex and set up your profile in minutes.</p>
+          <div class="hero-actions">
+            <a href="/app-release.apk?v=1.7.9-21" class="btn btn-primary" download>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
+              Download for Android
+            </a>
+            <a href="https://testflight.apple.com/join/2W5haA7S" class="btn btn-ghost" target="_blank" rel="noopener">iOS beta</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ── Footer ─────────────────────────────────────────────────────── -->
+    <footer class="footer">
+      <div class="container">
+        <div class="footer-top">
+          <div class="footer-brand">
+            <img src="/icon.png" alt="">
+            <div>
+              <b>KFlex</b>
+              <p>Flexible nursery staffing</p>
+            </div>
+          </div>
+          <nav class="footer-links" aria-label="Footer">
+            <a href="/support.html">Support</a>
+            <a href="/privacy.html">Privacy Policy</a>
+            <a href="/terms.html">Terms of Service</a>
+          </nav>
+        </div>
+        <div class="footer-bottom">
+          <span>© <span id="year"></span> KFlex Recruitment</span>
+          <span>Made for UK nurseries</span>
+        </div>
+      </div>
+    </footer>
   </div>
 
   <script>
-    document.getElementById('build-date').textContent =
-      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    // Nav elevation on scroll
+    const nav = document.getElementById('nav');
+    const onScroll = () => nav.classList.toggle('scrolled', window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+
+    // Footer year
+    document.getElementById('year').textContent = new Date().getFullYear();
   </script>
 </body>
 </html>

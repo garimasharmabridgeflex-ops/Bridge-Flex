@@ -229,7 +229,7 @@ class _TimesheetCardState extends ConsumerState<TimesheetCard> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Disputed timesheets are escalated directly to K Flex admin investigation. '
+              'Disputed timesheets are escalated directly to KFlex admin investigation. '
               'Please provide a detailed explanation:',
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -270,7 +270,7 @@ class _TimesheetCardState extends ConsumerState<TimesheetCard> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Dispute submitted. K Flex administration will investigate.'),
+            content: Text('Dispute submitted. KFlex administration will investigate.'),
             backgroundColor: AppColors.coral,
           ),
         );

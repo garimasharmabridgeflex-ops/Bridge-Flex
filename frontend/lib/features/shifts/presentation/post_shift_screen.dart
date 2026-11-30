@@ -800,7 +800,7 @@ class _PostShiftScreenState extends ConsumerState<PostShiftScreen> {
                             ),
                             const SizedBox(height: 6),
                             const Text(
-                              'Set by K Flex for this qualification level and fixed once the shift is posted. Invoiced after the timesheet is approved.',
+                              'Set by KFlex for this qualification level and fixed once the shift is posted. Invoiced after the timesheet is approved.',
                               style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B), height: 1.35),
                             ),
                           ],

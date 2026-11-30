@@ -9,12 +9,10 @@ import '../../../profile/domain/profile.dart';
 import '../../data/bookmarks_provider.dart';
 import '../../domain/shift.dart';
 
-const List<String> kDefaultNurseryPhotos = [
-  'https://images.unsplash.com/photo-1576495199011-eb94736d05d6?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1587654780291-39c9404d746b?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=800&q=80',
-  'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=800&q=80',
-];
+// A nursery that has not uploaded a photo gets the branded placeholder below
+// rather than hotlinked stock photography: those images are licensed to a
+// third party, can disappear without warning, and quietly misrepresent the
+// setting a practitioner is applying to.
 
 class ShiftCard extends ConsumerWidget {
   const ShiftCard({
@@ -64,8 +62,7 @@ class ShiftCard extends ConsumerWidget {
       }
     }
 
-    final photoUrl = authenticPhotoUrl ??
-        kDefaultNurseryPhotos[shift.id.hashCode.abs() % kDefaultNurseryPhotos.length];
+    final photoUrl = authenticPhotoUrl;
 
     final startFmt = DateFormat('HH:mm').format(shift.startTime);
     final endFmt = DateFormat('HH:mm').format(shift.endTime);
@@ -153,16 +150,14 @@ class ShiftCard extends ConsumerWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.network(
-                        photoUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          color: const Color(0xFF1B2A4A),
-                          child: const Center(
-                            child: Icon(Icons.child_care_rounded, size: 48, color: Colors.white24),
-                          ),
-                        ),
-                      ),
+                      if (photoUrl != null)
+                        Image.network(
+                          photoUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const _NurseryPhotoPlaceholder(),
+                        )
+                      else
+                        const _NurseryPhotoPlaceholder(),
                       // Smooth gradient overlay
                       Container(
                         decoration: BoxDecoration(
@@ -526,4 +521,18 @@ class ShiftCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Stand-in for a nursery with no photo of its own — brand navy with the
+/// childcare mark, the same treatment used to cover a failed image load.
+class _NurseryPhotoPlaceholder extends StatelessWidget {
+  const _NurseryPhotoPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: const Color(0xFF1B2A4A),
+        child: const Center(
+          child: Icon(Icons.child_care_rounded, size: 48, color: Colors.white24),
+        ),
+      );
 }

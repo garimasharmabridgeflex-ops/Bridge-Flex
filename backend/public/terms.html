@@ -4,218 +4,462 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Terms of Service — KFlex</title>
+  <meta name="description" content="The terms that apply when you use the KFlex app and service.">
+  <meta name="theme-color" content="#1B2A4A">
   <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
-      --indigo: #3F4CE0;
-      --coral: #E0447A;
-      --bg: #0B1020;
-      --surface: #141A2E;
-      --border: rgba(255,255,255,0.08);
-      --text: #F8FAFC;
-      --text-muted: #97A1C4;
+      /* Palette taken from frontend/lib/app/theme.dart */
+      --navy: #1B2A4A;
+      --navy-dark: #0F172A;
+      --navy-light: #2D426E;
+      --blue: #2563EB;
+      --mint: #10B981;
+      --mint-dark: #059669;
+      --bg: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-2: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --text-dim: #64748B;
+      --max: 1120px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
     body {
-      font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.65;
-      -webkit-text-size-adjust: 100%;
+      line-height: 1.7;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { color: #1D4ED8; text-decoration: underline; }
+    img { max-width: 100%; display: block; }
 
-    .back {
-      display: inline-flex; align-items: center; gap: 6px;
-      color: var(--text-muted); text-decoration: none;
-      font-size: 13.5px; font-weight: 600; margin-bottom: 28px;
+    .bg-glow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .bg-glow::before, .bg-glow::after { content: ''; position: absolute; border-radius: 50%; filter: blur(130px); }
+    .bg-glow::before { width: 600px; height: 600px; background: var(--navy); opacity: 0.08; top: -280px; left: -200px; }
+    .bg-glow::after { width: 480px; height: 480px; background: var(--mint); opacity: 0.12; bottom: -240px; right: -170px; }
+    .page { position: relative; z-index: 1; }
+
+    /* ── Nav ──────────────────────────────────────────────────────────── */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      background: rgba(248, 250, 252, 0.9);
+      border-bottom: 1px solid var(--border);
     }
-    .back:hover { color: var(--text); }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; gap: 18px; max-width: var(--max); margin: 0 auto; padding: 0 24px; height: 68px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 17px; letter-spacing: -0.4px; color: var(--navy); }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; box-shadow: 0 6px 16px rgba(15,23,42,0.14); }
+    .nav-links { display: flex; align-items: center; gap: 24px; list-style: none; }
+    .nav-links a { font-size: 13.5px; font-weight: 600; color: var(--text-muted); }
+    .nav-links a:hover { color: var(--navy); text-decoration: none; }
+    .nav-links a[aria-current="page"] { color: var(--navy); font-weight: 700; }
 
-    h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.6px; margin-bottom: 8px; }
-    .updated { color: var(--text-muted); font-size: 13.5px; margin-bottom: 32px; }
+    /* ── Page head ────────────────────────────────────────────────────── */
+    .page-head { padding: 52px 0 30px; }
+    .page-head .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .back { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 20px; }
+    .back:hover { color: var(--navy); text-decoration: none; }
+    .page-tag { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; color: var(--blue); margin-bottom: 10px; }
+    .page-head h1 { font-size: clamp(2rem, 4.6vw, 2.8rem); font-weight: 800; letter-spacing: -1.1px; line-height: 1.1; margin-bottom: 10px; color: var(--navy); }
+    .page-head .sub { font-size: 15px; color: var(--text-muted); max-width: 640px; }
 
-    h2 {
-      font-size: 19px; font-weight: 700; margin: 36px 0 12px;
-      padding-top: 24px; border-top: 1px solid var(--border);
+    /* ── Two-column layout ────────────────────────────────────────────── */
+    .container { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+    .doc { padding-bottom: 72px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 262px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
     }
-    h3 { font-size: 15.5px; font-weight: 700; margin: 22px 0 8px; }
-    p, li { color: #D5DBEC; font-size: 15px; }
-    p { margin-bottom: 14px; }
-    ul { margin: 0 0 16px 22px; }
-    li { margin-bottom: 7px; }
-    strong { color: var(--text); font-weight: 700; }
-    a { color: #8E9BFF; }
+    .sidebar { position: sticky; top: 92px; display: flex; flex-direction: column; gap: 16px; }
+
+    .side-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+      padding: 20px 18px; box-shadow: 0 12px 30px -26px rgba(15, 23, 42, 0.35);
+    }
+    .side-title {
+      font-size: 10.5px; font-weight: 800; letter-spacing: 1.4px;
+      text-transform: uppercase; color: var(--text-dim); margin-bottom: 12px;
+    }
+    .toc ul { list-style: none; display: grid; gap: 1px; max-height: calc(100vh - 240px); overflow-y: auto; }
+    .toc ul::-webkit-scrollbar { width: 6px; }
+    .toc ul::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .toc a {
+      display: block; padding: 6px 9px; border-radius: 8px;
+      font-size: 12.8px; font-weight: 600; color: var(--text-muted);
+      text-decoration: none; line-height: 1.4;
+    }
+    .toc a:hover { background: var(--surface-2); color: var(--navy); text-decoration: none; }
+    .toc .num { color: var(--text-dim); font-variant-numeric: tabular-nums; margin-right: 6px; }
+
+    .contact-card {
+      background: var(--navy); border-color: var(--navy); color: #E7EDF7;
+    }
+    .contact-card .side-title { color: #9FB1CC; }
+    .contact-card p { font-size: 12.8px; line-height: 1.55; color: #C3CFE2; margin-bottom: 12px; }
+    .contact-card a.email {
+      display: inline-block; font-size: 13px; font-weight: 800; color: #fff;
+      text-decoration: none; word-break: break-word;
+    }
+    .contact-card a.email:hover { text-decoration: underline; }
+    .side-links { list-style: none; display: grid; gap: 2px; }
+    .side-links a {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 9px; border-radius: 9px;
+      font-size: 13px; font-weight: 700; color: var(--navy); text-decoration: none;
+      border: 1px solid transparent;
+    }
+    .side-links a:hover { background: var(--surface-2); text-decoration: none; }
+    .side-links .cap { font-size: 11.5px; font-weight: 600; color: var(--text-dim); }
+
+    /* ── Article ──────────────────────────────────────────────────────── */
+    .article {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 40px 46px 38px;
+      box-shadow: 0 24px 50px -34px rgba(15, 23, 42, 0.35);
+      min-width: 0;
+    }
+    .article > p, .article #policy-dynamic-content > p { font-size: 15.5px; color: var(--text-muted); margin-bottom: 15px; }
+    .article h2 {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 38px 0 14px; padding-top: 28px; border-top: 1px solid var(--border);
+      scroll-margin-top: 92px;
+    }
+    .article h2:first-child, .article #policy-dynamic-content > h2:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+    .article h3 { font-size: 16px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); margin: 26px 0 8px; }
+    .article p { font-size: 15px; color: var(--text-muted); margin-bottom: 14px; }
+    .article ul, .article ol { margin: 0 0 16px 22px; }
+    .article li { font-size: 15px; color: var(--text-muted); margin-bottom: 8px; }
+    .article strong { color: var(--navy); font-weight: 700; }
+    .article code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); color: var(--navy); }
+    .article a { text-decoration: underline; text-underline-offset: 2px; }
 
     .callout {
-      background: rgba(63, 76, 224, 0.09);
-      border: 1px solid rgba(63, 76, 224, 0.28);
-      border-radius: 14px;
-      padding: 16px 18px;
-      margin: 20px 0 24px;
-      font-size: 14.5px;
+      background: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 14px;
+      padding: 18px 20px; margin: 20px 0 26px; font-size: 14.5px;
     }
+    .callout p { color: #065F46; margin-bottom: 8px; }
     .callout p:last-child { margin-bottom: 0; }
+    .callout strong { color: #047857; }
+    .callout a { color: #047857; font-weight: 700; }
 
-    table {
-      width: 100%; border-collapse: collapse; margin: 8px 0 20px;
-      font-size: 14px; display: block; overflow-x: auto; white-space: nowrap;
-    }
-    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-    th { color: var(--text); font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
-    td { color: #D5DBEC; }
+    .table-wrap { overflow-x: auto; margin: 10px 0 22px; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.8px; min-width: 440px; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    th { color: var(--navy); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px; background: var(--surface-2); }
+    td { color: var(--text-muted); }
 
-    .footer {
-      margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--border);
-      color: var(--text-muted); font-size: 13px;
+    /* ── Support FAQ accordions ───────────────────────────────────────── */
+    .faq { border-bottom: 1px solid var(--border); }
+    .faq:last-of-type { border-bottom: none; }
+    .faq summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 18px 0; cursor: pointer; list-style: none;
+      font-size: 15.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy);
     }
-    @media (min-width: 640px) {
-      table { display: table; white-space: normal; }
+    .faq summary::-webkit-details-marker { display: none; }
+    .faq summary:hover { color: var(--blue); }
+    .faq summary .chev {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: var(--surface-2); border: 1px solid var(--border);
+      transition: transform 0.2s ease, background 0.2s ease;
     }
+    .faq summary .chev svg { width: 14px; height: 14px; fill: var(--navy); }
+    .faq[open] summary .chev { transform: rotate(180deg); background: #EFF6FF; border-color: #BFDBFE; }
+    .faq-body { padding: 0 0 20px; }
+    .faq-body p { font-size: 14.6px; color: var(--text-muted); margin-bottom: 12px; }
+    .faq-body p:last-child { margin-bottom: 0; }
+    .faq-body ul { margin: 0 0 12px 20px; }
+    .faq-body li { font-size: 14.6px; color: var(--text-muted); margin-bottom: 6px; }
+    .faq-body a { font-weight: 600; }
+
+    .article .section-title {
+      font-size: 21px; font-weight: 800; letter-spacing: -0.4px; color: var(--navy);
+      margin: 34px 0 6px; padding-top: 28px; border-top: 1px solid var(--border);
+    }
+
+    /* ── Footer ───────────────────────────────────────────────────────── */
+    .footer { border-top: 1px solid var(--border); background: var(--surface); padding: 36px 0 30px; }
+    .footer-inner { max-width: var(--max); margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+    .footer-brand { display: flex; align-items: center; gap: 10px; }
+    .footer-brand img { width: 30px; height: 30px; border-radius: 9px; }
+    .footer-brand b { font-size: 14.5px; font-weight: 800; letter-spacing: -0.2px; color: var(--navy); }
+    .footer-links { display: flex; gap: 22px; flex-wrap: wrap; }
+    .footer-links a { font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .footer-links a:hover { color: var(--navy); text-decoration: none; }
+    .footer-meta { width: 100%; padding-top: 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-dim); }
+
+
+    /* ── Embedded in the app's in-app reader ───────────────────────────── */
+    body.embed .nav, body.embed .footer { display: none; }
+    body.embed .back { display: none; }
+    body.embed .page-head { padding: 24px 0 16px; }
+    body.embed .doc { padding-bottom: 28px; }
+    body.embed .article { padding: 22px 20px; border-radius: 16px; box-shadow: none; }
+    body.embed .side-card.related { display: none; }
+
+    /* ── Responsive ───────────────────────────────────────────────────── */
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; gap: 22px; }
+      .sidebar { position: static; }
+      .side-card.toc { order: 0; }
+      .toc ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: none; overflow: visible; }
+      .toc a { border: 1px solid var(--border); font-size: 12.5px; padding: 6px 11px; }
+      .toc .num { display: none; }
+    }
+    @media (max-width: 720px) {
+      .nav-links { gap: 16px; }
+      .nav-links li:first-child { display: none; }
+      .page-head { padding: 38px 0 24px; }
+      .article { padding: 26px 20px 24px; border-radius: 18px; }
+      .article h2, .article .section-title { font-size: 19px; }
+      .footer-inner { flex-direction: column; align-items: flex-start; gap: 16px; }
+    }
+    @media (max-width: 420px) {
+      .container, .page-head .container, .nav-inner, .footer-inner { padding-left: 16px; padding-right: 16px; }
+      .nav-links li:nth-child(2) { display: none; }
+      table { font-size: 13px; }
+      th, td { padding: 10px 12px; }
+      .faq summary { font-size: 14.6px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } html { scroll-behavior: auto; } }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <a href="/" class="back">← Back to download</a>
+  <script>
+    // Loaded inside the app's reader (?embed=1): the app supplies the title
+    // bar and navigation, so drop the site's own chrome.
+    if (location.search.indexOf('embed=1') !== -1) document.body.classList.add('embed');
+  </script>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="page">
 
-    <h1>Terms of Service</h1>
-    <p class="updated">Last updated: 19 August 2026</p>
+    <header class="nav">
+      <div class="nav-inner">
+        <a href="/" class="brand"><img src="/icon.png" alt="">KFlex</a>
+        <nav aria-label="Main">
+          <ul class="nav-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/support.html">Support</a></li>
+            <li><a href="/privacy.html">Privacy</a></li>
+            <li><a href="/terms.html" aria-current="page">Terms</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
 
-    <p>These terms are an agreement between you and <strong>KFlex Recruitment</strong> ("KFlex", "we",
-    "us") covering your use of the KFlex mobile app and service. By creating an account or signing in,
-    you accept them. If you do not accept them, do not use KFlex.</p>
-
-    <p>Please also read our <a href="/privacy.html">Privacy Policy</a>, which explains what personal
-    data we handle and why. It forms part of these terms.</p>
-
-    <div id="policy-dynamic-content">
-    <h2>1. What KFlex is</h2>
-    <p>KFlex is a platform that introduces childcare settings (nurseries, pre-schools and similar) to
-    early-years staff who are available to work individual shifts. Settings post shifts; staff apply;
-    the setting decides who to accept.</p>
-    <p>The working arrangement for any shift is between the setting and the staff member. KFlex is not
-    a party to it. We do not supervise shifts, set pay rates, or direct how work is carried out.</p>
-
-    <h2>2. Who may use KFlex</h2>
-    <ul>
-      <li>You must be at least 18 years old.</li>
-      <li>You must be using KFlex in a professional capacity — either on behalf of a childcare setting
-        you are authorised to represent, or as a person seeking early-years work.</li>
-      <li>You must have the legal right to work in the United Kingdom in order to accept shifts.</li>
-      <li>You must not create an account if you are barred from working with children, or if a previous
-        KFlex account of yours was suspended or removed.</li>
-    </ul>
-
-    <h2>3. Your account</h2>
-    <p>You may sign in with an email address and password, with <strong>Apple</strong>, or with
-    <strong>Google</strong>. You are responsible for keeping access to your account secure, and for
-    everything done through it. Tell us promptly at
-    <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a> if you believe someone else has
-    used your account.</p>
-    <p>Everything you put on your profile must be accurate and about you — your name, qualifications,
-    experience, DBS details and right-to-work status included. One person or setting, one account.
-    Do not impersonate anyone or let another person use your account.</p>
-
-    <h2>4. If you are a staff member</h2>
-    <ul>
-      <li>Only claim qualifications, training and experience you actually hold, and upload only genuine
-        documents that belong to you.</li>
-      <li>Keep your DBS certificate and right-to-work status current, and update KFlex when they
-        change. A setting is entitled to rely on what your profile says.</li>
-      <li>Turn up to shifts you have been accepted for, on time. If you cannot make a shift, cancel in
-        the app as early as you reasonably can so the setting can re-fill it.</li>
-      <li>Follow the setting's policies and safeguarding procedures while you are on their premises.</li>
-    </ul>
-
-    <h2>5. If you are a childcare setting</h2>
-    <ul>
-      <li>Describe shifts honestly — the role, hours, location, pay rate and anything a staff member
-        needs to know before accepting.</li>
-      <li>Carry out your own statutory checks. KFlex shows you what a staff member has told us and
-        what documents we have seen, but it does not replace your own safer-recruitment,
-        DBS, right-to-work, ratio and induction obligations under the EYFS and applicable law.</li>
-      <li>Provide a safe working environment, and pay agreed rates for work done.</li>
-      <li>Decide on applicants within a reasonable time so staff are not left waiting.</li>
-    </ul>
-
-    <h2>6. Shifts, applications and cancellations</h2>
-    <p>Posting a shift is an invitation for staff to apply. Applying to a shift does not book it — a
-    shift is only booked when the setting accepts that applicant, and it remains open to other
-    applicants until the number of staff it requires has been accepted.</p>
-    <p>Either side may cancel a booked shift through the app. Repeated late cancellations or
-    non-attendance may result in suspension under section 11.</p>
-
-    <h2>7. Pay</h2>
-    <p>Pay for a shift is agreed between the setting and the staff member at the rate shown on the
-    shift. Unless we tell you otherwise in the app, payment is made directly by the setting; KFlex
-    does not hold, process or guarantee it. Tax, National Insurance and any employment-status
-    obligations arising from the work are a matter for the setting and the staff member.</p>
-
-    <h2>8. Training modules</h2>
-    <p>KFlex includes training modules with videos and assessments. They are provided to support your
-    professional development and, where indicated in the app, may be required before you can accept
-    certain shifts.</p>
-    <p>Completing a module records a completion on your KFlex profile. Any certificate or record KFlex
-    issues confirms that you completed that KFlex module — it is not a regulated or awarding-body
-    qualification, and it does not replace mandatory training your employer or a regulator requires.</p>
-
-    <h2>9. Reviews, messages and content</h2>
-    <p>You keep ownership of what you upload. By posting it you give us permission to store and display
-    it within KFlex for the purpose of running the service.</p>
-    <p>Reviews must be your genuine experience of working with that person or setting. Do not post
-    anything unlawful, abusive, discriminatory, misleading, or that reveals a child's personal
-    information. Never upload photographs of children.</p>
-    <p>We may remove content that breaches these terms.</p>
-
-    <h2>10. Acceptable use</h2>
-    <p>Do not use KFlex to harass anyone, to advertise unrelated services, to scrape or bulk-collect
-    other users' data, to get around a suspension, or to interfere with the security or operation of
-    the service.</p>
-
-    <h2>11. Suspension and ending your account</h2>
-    <p>You can delete your account at any time from <strong>Profile → Delete account</strong>. Deletion
-    is immediate and permanent; see the <a href="/support.html">support page</a> for exactly what is
-    removed.</p>
-    <p>We may suspend or remove an account that breaches these terms, that we reasonably believe poses
-    a safeguarding risk, or where required by law. Where it is appropriate and lawful to do so, we will
-    tell you why.</p>
-
-    <h2>12. Availability</h2>
-    <p>We work to keep KFlex running, but we do not promise it will be uninterrupted or error-free.
-    We may change, suspend or withdraw features, and will give reasonable notice of significant
-    changes where we can.</p>
-
-    <h2>13. Our responsibility to you</h2>
-    <p>KFlex introduces settings and staff to each other. We do not employ staff, and we do not
-    control or guarantee the conduct, honesty, qualifications, safety or solvency of any user, or the
-    outcome of any shift.</p>
-    <p>Nothing in these terms limits liability that cannot lawfully be limited — including liability
-    for death or personal injury caused by negligence, or for fraud. Subject to that, we are not liable
-    for loss that was not reasonably foreseeable, and our total liability to you in connection with the
-    service is limited to £100.</p>
-
-    <h2>14. Changes to these terms</h2>
-    <p>If we change these terms we will update the date at the top of this page and, where the change
-    is significant, tell you in the app. Continuing to use KFlex after a change means you accept it.</p>
-
-    <h2>15. Law and disputes</h2>
-    <p>These terms are governed by the law of England and Wales, and the courts of England and Wales
-    have jurisdiction over any dispute. If you live elsewhere in the UK you keep the benefit of any
-    mandatory protections of your local law.</p>
-
-    <h2>16. Contact</h2>
-    <p>Questions about these terms: <a href="mailto:afrilexkenya@gmail.com">afrilexkenya@gmail.com</a>.</p>
-
-        </div>
-<div class="footer">
-      KFlex Recruitment &nbsp;·&nbsp; Built by Afrilex Kenya
+    <div class="page-head">
+      <div class="container">
+        <a href="/" class="back">← Back to KFlex</a>
+        <span class="page-tag">Legal</span>
+        <h1>Terms of Service</h1>
+        <p class="sub updated">Last updated: 19 August 2026</p>
+      </div>
     </div>
+
+    <main class="doc">
+      <div class="container">
+        <div class="layout">
+          <aside class="sidebar">
+            <div class="side-card toc">
+              <div class="side-title">On this page</div>
+              <ul>
+                <li><a href="#s1"><span class="num">1.</span>What KFlex is</a></li>
+                <li><a href="#s2"><span class="num">2.</span>Who may use KFlex</a></li>
+                <li><a href="#s3"><span class="num">3.</span>Your account</a></li>
+                <li><a href="#s4"><span class="num">4.</span>If you are a practitioner</a></li>
+                <li><a href="#s5"><span class="num">5.</span>If you are a nursery</a></li>
+                <li><a href="#s6"><span class="num">6.</span>Shifts, applications and cancellations</a></li>
+                <li><a href="#s7"><span class="num">7.</span>Pay</a></li>
+                <li><a href="#s8"><span class="num">8.</span>Training modules</a></li>
+                <li><a href="#s9"><span class="num">9.</span>Reviews, messages and content</a></li>
+                <li><a href="#s10"><span class="num">10.</span>Acceptable use</a></li>
+                <li><a href="#s11"><span class="num">11.</span>Suspension and ending your account</a></li>
+                <li><a href="#s12"><span class="num">12.</span>Availability</a></li>
+                <li><a href="#s13"><span class="num">13.</span>Our responsibility to you</a></li>
+                <li><a href="#s14"><span class="num">14.</span>Changes to these terms</a></li>
+                <li><a href="#s15"><span class="num">15.</span>Law and disputes</a></li>
+                <li><a href="#s16"><span class="num">16.</span>Contact</a></li>
+              </ul>
+            </div>
+            <div class="side-card contact-card">
+              <div class="side-title">Contact</div>
+              <p>Questions about these terms?</p>
+              <a class="email" href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>
+            </div>
+            <div class="side-card related">
+              <div class="side-title">Related</div>
+              <ul class="side-links">
+                <li><a href="/support.html">Support <span class="cap">Help</span></a></li>
+                <li><a href="/privacy.html">Privacy Policy <span class="cap">Legal</span></a></li>
+                <li><a href="/terms.html">Terms of Service <span class="cap">Legal</span></a></li>
+              </ul>
+            </div>
+          </aside>
+          <div class="article">
+          <p>These terms are an agreement between you and <strong>KFlex Recruitment</strong> ("KFlex", "we",
+          "us") covering your use of the KFlex mobile app and service. By creating an account or signing in,
+          you accept them. If you do not accept them, do not use KFlex.</p>
+
+          <p>Please also read our <a href="/privacy.html">Privacy Policy</a>, which explains what personal
+          data we handle and why. It forms part of these terms.</p>
+
+          <div id="policy-dynamic-content">
+          <h2 id="s1">1. What KFlex is</h2>
+          <p>KFlex is a platform that introduces nurseries to childcare practitioners who are available to
+          work individual shifts. Nurseries post shifts; practitioners apply; the nursery decides who to accept.</p>
+          <p>The working arrangement for any shift is between the nursery and the practitioner. KFlex is not
+          a party to it. We do not supervise shifts, set pay rates, or direct how work is carried out.</p>
+
+          <h2 id="s2">2. Who may use KFlex</h2>
+          <ul>
+            <li>You must be at least 18 years old.</li>
+            <li>You must be using KFlex in a professional capacity — either on behalf of a nursery
+              you are authorised to represent, or as a person seeking childcare work.</li>
+            <li>You must have the legal right to work in the United Kingdom in order to accept shifts.</li>
+            <li>You must not create an account if you are barred from working with children, or if a previous
+              KFlex account of yours was suspended or removed.</li>
+          </ul>
+
+          <h2 id="s3">3. Your account</h2>
+          <p>You may sign in with an email address and password, with <strong>Apple</strong>, or with
+          <strong>Google</strong>. You are responsible for keeping access to your account secure, and for
+          everything done through it. Tell us promptly at
+          <a href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a> if you believe someone else has
+          used your account.</p>
+          <p>Everything you put on your profile must be accurate and about you — your name, qualifications,
+          experience, DBS details and right-to-work status included. One person or nursery, one account.
+          Do not impersonate anyone or let another person use your account.</p>
+
+          <h2 id="s4">4. If you are a practitioner</h2>
+          <ul>
+            <li>Only claim qualifications, training and experience you actually hold, and upload only genuine
+              documents that belong to you.</li>
+            <li>Keep your DBS certificate and right-to-work status current, and update KFlex when they
+              change. A nursery is entitled to rely on what your profile says.</li>
+            <li>Turn up to shifts you have been accepted for, on time. If you cannot make a shift, cancel in
+              the app as early as you reasonably can so the nursery can re-fill it.</li>
+            <li>Follow the nursery's policies and safeguarding procedures while you are on their premises.</li>
+          </ul>
+
+          <h2 id="s5">5. If you are a nursery</h2>
+          <ul>
+            <li>Describe shifts honestly — the role, hours, location, pay rate and anything a practitioner
+              needs to know before accepting.</li>
+            <li>Carry out your own statutory checks. KFlex shows you what a practitioner has told us and
+              what documents we have seen, but it does not replace your own safer-recruitment,
+              DBS, right-to-work, ratio and induction obligations under the EYFS and applicable law.</li>
+            <li>Provide a safe working environment, and pay agreed rates for work done.</li>
+            <li>Decide on applicants within a reasonable time so practitioners are not left waiting.</li>
+          </ul>
+
+          <h2 id="s6">6. Shifts, applications and cancellations</h2>
+          <p>Posting a shift is an invitation for practitioners to apply. Applying to a shift does not book it — a
+          shift is only booked when the nursery accepts that applicant, and it remains open to other
+          applicants until the number of practitioners it requires has been accepted.</p>
+          <p>Either side may cancel a booked shift through the app. Repeated late cancellations or
+          non-attendance may result in suspension under section 11.</p>
+
+          <h2 id="s7">7. Pay</h2>
+          <p>Pay for a shift is agreed between the nursery and the practitioner at the rate shown on the
+          shift. Unless we tell you otherwise in the app, payment is made directly by the nursery; KFlex
+          does not hold, process or guarantee it. Tax, National Insurance and any employment-status
+          obligations arising from the work are a matter for the nursery and the practitioner.</p>
+
+          <h2 id="s8">8. Training modules</h2>
+          <p>KFlex includes training modules with videos and assessments. They are provided to support your
+          professional development and, where indicated in the app, may be required before you can accept
+          certain shifts.</p>
+          <p>Completing a module records a completion on your KFlex profile. Any certificate or record KFlex
+          issues confirms that you completed that KFlex module — it is not a regulated or awarding-body
+          qualification, and it does not replace mandatory training your employer or a regulator requires.</p>
+
+          <h2 id="s9">9. Reviews, messages and content</h2>
+          <p>You keep ownership of what you upload. By posting it you give us permission to store and display
+          it within KFlex for the purpose of running the service.</p>
+          <p>Reviews must be your genuine experience of working with that person or nursery. Do not post
+          anything unlawful, abusive, discriminatory, misleading, or that reveals a child's personal
+          information. Never upload photographs of children.</p>
+          <p>We may remove content that breaches these terms.</p>
+
+          <h2 id="s10">10. Acceptable use</h2>
+          <p>Do not use KFlex to harass anyone, to advertise unrelated services, to scrape or bulk-collect
+          other users' data, to get around a suspension, or to interfere with the security or operation of
+          the service.</p>
+
+          <h2 id="s11">11. Suspension and ending your account</h2>
+          <p>You can delete your account at any time from <strong>Profile → Delete account</strong>. Deletion
+          is immediate and permanent; see the <a href="/support.html">support page</a> for exactly what is
+          removed.</p>
+          <p>We may suspend or remove an account that breaches these terms, that we reasonably believe poses
+          a safeguarding risk, or where required by law. Where it is appropriate and lawful to do so, we will
+          tell you why.</p>
+
+          <h2 id="s12">12. Availability</h2>
+          <p>We work to keep KFlex running, but we do not promise it will be uninterrupted or error-free.
+          We may change, suspend or withdraw features, and will give reasonable notice of significant
+          changes where we can.</p>
+
+          <h2 id="s13">13. Our responsibility to you</h2>
+          <p>KFlex introduces nurseries and practitioners to each other. We do not employ practitioners, and we do not
+          control or guarantee the conduct, honesty, qualifications, safety or solvency of any user, or the
+          outcome of any shift.</p>
+          <p>Nothing in these terms limits liability that cannot lawfully be limited — including liability
+          for death or personal injury caused by negligence, or for fraud. Subject to that, we are not liable
+          for loss that was not reasonably foreseeable, and our total liability to you in connection with the
+          service is limited to £100.</p>
+
+          <h2 id="s14">14. Changes to these terms</h2>
+          <p>If we change these terms we will update the date at the top of this page and, where the change
+          is significant, tell you in the app. Continuing to use KFlex after a change means you accept it.</p>
+
+          <h2 id="s15">15. Law and disputes</h2>
+          <p>These terms are governed by the law of England and Wales, and the courts of England and Wales
+          have jurisdiction over any dispute. If you live elsewhere in the UK you keep the benefit of any
+          mandatory protections of your local law.</p>
+
+          <h2 id="s16">16. Contact</h2>
+          <p>Questions about these terms: <a href="mailto:admin@kflexapp.co.uk">admin@kflexapp.co.uk</a>.</p>
+
+          </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <div class="footer-brand"><img src="/icon.png" alt=""><b>KFlex</b></div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Home</a>
+          <a href="/support.html">Support</a>
+          <a href="/privacy.html">Privacy Policy</a>
+          <a href="/terms.html">Terms of Service</a>
+        </nav>
+        <div class="footer-meta">© <span id="year"></span> KFlex Recruitment · Made for UK nurseries</div>
+      </div>
+    </footer>
   </div>
 
   <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
     (async function loadDynamicPolicy() {
       try {
         const [policyRes, companyRes] = await Promise.all([
@@ -241,8 +485,10 @@
         if (companyRes.ok) {
           const comp = await companyRes.json();
           if (comp.company && comp.company.email) {
-            const emailLinks = document.querySelectorAll('a[href^="mailto:"]');
-            emailLinks.forEach(a => { a.href = 'mailto:' + comp.company.email; a.innerText = comp.company.email; });
+            document.querySelectorAll('a[href^="mailto:"]').forEach(a => {
+              a.href = 'mailto:' + comp.company.email;
+              a.innerText = comp.company.email;
+            });
           }
         }
       } catch (_) {}

@@ -12,7 +12,7 @@ func TestHasUnresolvedPlaceholders(t *testing.T) {
 	}{
 		{
 			name:     "clean content",
-			content:  "This is a legally binding agreement for K Flex Limited.",
+			content:  "This is a legally binding agreement for KFlex Limited.",
 			expected: false,
 		},
 		{

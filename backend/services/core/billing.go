@@ -756,6 +756,16 @@ func ensureTrialSubscription(ctx context.Context, db *firestore.Client, nurseryI
 	return &sub, nil
 }
 
+// isPayAsYouGo reports whether the membership is billed per booking rather
+// than by a recurring card subscription. PAYG carries no Stripe subscription
+// and no renewal date, so the clock-based "active period ended" fallback in
+// getNurserySubscription must never run for it: it used to flip a healthy PAYG
+// account to past_due the moment the trial's period end went by, and the app
+// then showed a "Payment failed — fix card" banner that no card could clear.
+func isPayAsYouGo(sub *NurserySubscription) bool {
+	return sub.PlanID == "payg" || sub.PaymentMethod == "payg"
+}
+
 // getNurserySubscription — GET /getNurserySubscription?nurseryId=...
 // Nursery reads own subscription; Admin can read any.
 func getNurserySubscription(w http.ResponseWriter, r *http.Request) {
@@ -794,7 +804,7 @@ func getNurserySubscription(w http.ResponseWriter, r *http.Request) {
 		sub.Status = SubExpired
 		_, _ = db.Collection("subscriptions").Doc(targetNurseryID).Set(ctx,
 			map[string]any{"status": SubExpired, "updatedAt": now}, firestore.MergeAll)
-	} else if sub.Status == SubActive && sub.StripeSubscriptionID == "" && !sub.CurrentPeriodEnd.IsZero() && now.After(sub.CurrentPeriodEnd) {
+	} else if sub.Status == SubActive && sub.StripeSubscriptionID == "" && !isPayAsYouGo(sub) && !sub.CurrentPeriodEnd.IsZero() && now.After(sub.CurrentPeriodEnd) {
 		// Card subscriptions are skipped here on purpose: Stripe owns their
 		// status and period, and this clock-based fallback would report a
 		// paid membership as past_due during webhook lag.
@@ -905,6 +915,29 @@ func requestPlanChange(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// cancelStripeSubscriptionAtPeriodEnd stops a card membership renewing without
+// cutting short the period the nursery has already paid for.
+//
+// This has to happen at Stripe: clearing the local flags alone would leave the
+// recurring charge running. It returns the period end Stripe reports so the
+// local row can agree with it. Kept separate from the handler so the real
+// Stripe behaviour is covered by the sandbox test.
+func cancelStripeSubscriptionAtPeriodEnd(ctx context.Context, client *stripeClient, subscriptionID string) (time.Time, error) {
+	form := url.Values{}
+	form.Set("cancel_at_period_end", "true")
+	var updated struct {
+		CancelAtPeriodEnd bool  `json:"cancel_at_period_end"`
+		CurrentPeriodEnd  int64 `json:"current_period_end"`
+	}
+	if err := client.call(ctx, http.MethodPost, "/subscriptions/"+subscriptionID, form, &updated); err != nil {
+		return time.Time{}, err
+	}
+	if updated.CurrentPeriodEnd > 0 {
+		return time.Unix(updated.CurrentPeriodEnd, 0).UTC(), nil
+	}
+	return time.Time{}, nil
+}
+
 // cancelSubscription stops future renewals. It never deletes completed
 // bookings or outstanding invoices, and no refund is issued automatically.
 func cancelSubscription(w http.ResponseWriter, r *http.Request) {
@@ -935,15 +968,52 @@ func cancelSubscription(w http.ResponseWriter, r *http.Request) {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
 		return
 	}
-	// A card subscription is cancelled at Stripe, not here: flipping the
-	// local flags alone would leave the card still being charged every
-	// month. The hosted billing portal is the cancel path for those.
+	now := time.Now().UTC()
+
+	// Nurseries pay by card, so cancellation has to happen at Stripe first.
+	// Flipping the local flags alone would leave the card being charged every
+	// month while the app claimed the membership had ended. cancel_at_period_end
+	// keeps the plan live until the period the nursery already paid for runs
+	// out; the customer.subscription.updated webhook syncs the final state.
 	if sub.StripeSubscriptionID != "" {
-		httpjson.WriteError(w, http.StatusConflict, "USE_BILLING_PORTAL",
-			"This membership is paid by card — cancel it from Manage billing in the app")
+		client, _ := stripeFromEnv()
+		if client == nil {
+			httpjson.WriteError(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED",
+				"Card payments are not configured, so this membership cannot be cancelled here")
+			return
+		}
+		periodEnd, cancelErr := cancelStripeSubscriptionAtPeriodEnd(ctx, client, sub.StripeSubscriptionID)
+		if cancelErr != nil {
+			httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_ERROR",
+				"Stripe could not cancel this membership: "+cancelErr.Error())
+			return
+		}
+		updates := map[string]any{
+			"cancelAtPeriodEnd": true,
+			"cancelledAt":       now,
+			"updatedAt":         now,
+		}
+		if !periodEnd.IsZero() {
+			updates["currentPeriodEnd"] = periodEnd
+		}
+		if _, err := db.Collection("subscriptions").Doc(uid).Set(ctx, updates, firestore.MergeAll); err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			return
+		}
+		_ = audit.WriteAudit(ctx, db, audit.Entry{
+			Action:    "subscription.cancel",
+			TargetUID: uid,
+			Metadata:  map[string]any{"reason": req.Reason, "stripeSubscriptionId": sub.StripeSubscriptionID},
+		})
+		_ = notifyInApp(ctx, db, uid, "subscription_cancelled", "Subscription cancellation scheduled",
+			"Your membership will end at the close of the current billing period. Future renewals have been stopped and no further payment will be taken.", nil)
+
+		httpjson.WriteJSON(w, http.StatusOK, map[string]any{
+			"status":            sub.Status,
+			"cancelAtPeriodEnd": true,
+		})
 		return
 	}
-	now := time.Now().UTC()
 	updates := map[string]any{
 		"cancelAtPeriodEnd": true,
 		"cancelledAt":       now,
@@ -1584,6 +1654,99 @@ func markInvoicePaid(w http.ResponseWriter, r *http.Request) {
 	httpjson.WriteJSON(w, http.StatusOK, map[string]any{"status": "paid", "paidAt": now})
 }
 
+// ledgerInt64 reads a whole-pence amount Firestore stored as a Go int64. The
+// numeric fields on a document come back as int64, but a value written as a
+// float by an older client still has to be read rather than ignored.
+func ledgerInt64(data map[string]any, field string) int64 {
+	switch v := data[field].(type) {
+	case int64:
+		return v
+	case int:
+		return int64(v)
+	case float64:
+		return int64(v)
+	}
+	return 0
+}
+
+// recordedAdjustments sums the refunds and credits already booked against an
+// invoice, so a second refund cannot push the total past what was collected.
+func recordedAdjustments(ctx context.Context, db *firestore.Client, invoiceID string) (int64, error) {
+	docs, err := db.Collection("ledger").Where("invoiceId", "==", invoiceID).Documents(ctx).GetAll()
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, doc := range docs {
+		data := doc.Data()
+		kind, _ := data["type"].(string)
+		if kind == "refund" || kind == "credit" {
+			total += ledgerInt64(data, "amountPence")
+		}
+	}
+	return total, nil
+}
+
+var errNoStripePayment = errors.New("invoice has no stripe payment to refund")
+
+// refundInvoicePayment returns part of an invoice's card payment to the
+// nursery through Stripe and reports the refund id and status.
+//
+// The refund is created before the ledger entry, and keyed on the invoice, the
+// amount and the total already refunded, so a retry after a timeout or a crash
+// replays the original refund rather than issuing a second one — the
+// double-refund risk that makes a blind POST unsafe.
+func refundInvoicePayment(ctx context.Context, client *stripeClient, invoiceDocID string, invoice map[string]any, amountPence, alreadyPence int64, nurseryID, reason string) (string, string, error) {
+	stripeInvoiceID, _ := invoice["stripeInvoiceId"].(string)
+	paymentIntent, _ := invoice["stripePaymentIntent"].(string)
+	charge, _ := invoice["stripeChargeId"].(string)
+
+	// Staffing invoices are mirrored into Stripe as invoices, and the payment
+	// intent lives on the Stripe invoice rather than on our copy of it.
+	if paymentIntent == "" && charge == "" && stripeInvoiceID != "" {
+		var stripeInvoice struct {
+			PaymentIntent string `json:"payment_intent"`
+			Charge        string `json:"charge"`
+		}
+		if err := client.call(ctx, http.MethodGet, "/invoices/"+stripeInvoiceID, url.Values{}, &stripeInvoice); err != nil {
+			return "", "", err
+		}
+		paymentIntent = stripeInvoice.PaymentIntent
+		charge = stripeInvoice.Charge
+	}
+	if paymentIntent == "" && charge == "" {
+		return "", "", errNoStripePayment
+	}
+
+	form := url.Values{}
+	form.Set("amount", strconv.FormatInt(amountPence, 10))
+	if paymentIntent != "" {
+		form.Set("payment_intent", paymentIntent)
+	} else {
+		form.Set("charge", charge)
+	}
+	if stripeInvoiceID != "" {
+		form.Set("metadata[stripeInvoiceId]", stripeInvoiceID)
+	}
+	form.Set("metadata[invoiceId]", invoiceDocID)
+	if nurseryID != "" {
+		form.Set("metadata[nurseryId]", nurseryID)
+	}
+	if reason != "" {
+		form.Set("metadata[reason]", reason)
+	}
+
+	var refund struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	}
+	key := fmt.Sprintf("kflex-refund-%s-%d-%d", invoiceDocID, alreadyPence, amountPence)
+	if err := client.callKey(ctx, http.MethodPost, "/refunds", form, &refund, key); err != nil {
+		return "", "", err
+	}
+	return refund.ID, refund.Status, nil
+}
+
 type createLedgerEntryRequest struct {
 	NurseryID    string `json:"nurseryId"`
 	Type         string `json:"type"` // "discount", "refund", "credit"
@@ -1593,8 +1756,9 @@ type createLedgerEntryRequest struct {
 	DiscountCode string `json:"discountCode,omitempty"` // optional, validated when type is "discount"
 }
 
-// createLedgerEntry — POST /createLedgerEntry. Admin only.
-// Records discounts, refunds and credits without money movement (Phase 9 item 5).
+// createLedgerEntry — POST /createLedgerEntry. Finance or SuperAdmin only.
+// A refund is issued at Stripe against the invoice's card payment; credits and
+// discounts are ledger adjustments only.
 func createLedgerEntry(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		httpjson.WriteError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "POST required")
@@ -1602,8 +1766,10 @@ func createLedgerEntry(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if !isAdmin(ctx) {
-		httpjson.WriteError(w, http.StatusForbidden, "FORBIDDEN", "Admin claim required")
+	// Finance records refunds and credits as well as admins; the ledger is the
+	// bookkeeping record both roles reconcile against.
+	if !isFinanceOrSuperAdmin(ctx) {
+		httpjson.WriteError(w, http.StatusForbidden, "FORBIDDEN", "Finance or SuperAdmin claim required")
 		return
 	}
 
@@ -1625,6 +1791,63 @@ func createLedgerEntry(w http.ResponseWriter, r *http.Request) {
 	callerUID := auth.UID(ctx)
 	now := time.Now().UTC()
 
+	switch req.Type {
+	case "discount", "refund", "credit":
+	default:
+		httpjson.WriteError(w, http.StatusBadRequest, "INVALID_TYPE", "type must be discount, refund or credit")
+		return
+	}
+
+	// A refund moves money, so it must name the invoice it comes out of and can
+	// never return more than Stripe actually collected. Without this an admin
+	// could book back more than the nursery ever paid, and the only record of
+	// the discrepancy would be a ledger total nothing reconciles against.
+	var (
+		invoiceData  map[string]any
+		alreadyPence int64
+	)
+	if req.Type == "refund" && req.InvoiceID == "" {
+		httpjson.WriteError(w, http.StatusBadRequest, "INVOICE_REQUIRED",
+			"A refund must be booked against the invoice it refunds")
+		return
+	}
+	if req.InvoiceID != "" && (req.Type == "refund" || req.Type == "credit") {
+		snap, err := db.Collection("invoices").Doc(req.InvoiceID).Get(ctx)
+		if err != nil {
+			if status.Code(err) == codes.NotFound {
+				httpjson.WriteError(w, http.StatusNotFound, "INVOICE_NOT_FOUND", "No invoice with that id")
+				return
+			}
+			httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			return
+		}
+		invoiceData = snap.Data()
+		if owner, _ := invoiceData["nurseryId"].(string); owner != "" && owner != req.NurseryID {
+			httpjson.WriteError(w, http.StatusBadRequest, "INVOICE_MISMATCH", "That invoice belongs to a different nursery")
+			return
+		}
+		// stripeAmountPaidPence is what the webhook recorded as actually
+		// settled; a promo or partial payment makes it lower than the total.
+		collected := ledgerInt64(invoiceData, "stripeAmountPaidPence")
+		if collected <= 0 {
+			collected = ledgerInt64(invoiceData, "totalPence")
+		}
+		alreadyPence, err = recordedAdjustments(ctx, db, req.InvoiceID)
+		if err != nil {
+			httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", err.Error())
+			return
+		}
+		if alreadyPence+req.AmountPence > collected {
+			remaining := collected - alreadyPence
+			if remaining < 0 {
+				remaining = 0
+			}
+			httpjson.WriteError(w, http.StatusBadRequest, "REFUND_EXCEEDS_PAID",
+				fmt.Sprintf("Only £%.2f remains refundable on this invoice", float64(remaining)/100))
+			return
+		}
+	}
+
 	entry := LedgerEntry{
 		NurseryID:   req.NurseryID,
 		Type:        req.Type,
@@ -1633,6 +1856,33 @@ func createLedgerEntry(w http.ResponseWriter, r *http.Request) {
 		InvoiceID:   req.InvoiceID,
 		ActorUID:    callerUID,
 		CreatedAt:   now,
+	}
+
+	// A refund is returned to the nursery's card at Stripe before anything is
+	// written, so a rejected refund leaves no ledger entry claiming money went
+	// back. The call is idempotent (see refundInvoicePayment), so a retry after a
+	// timeout replays the same refund instead of issuing a second one.
+	if req.Type == "refund" {
+		client, _ := stripeFromEnv()
+		if client == nil {
+			httpjson.WriteError(w, http.StatusServiceUnavailable, "PAYMENTS_NOT_CONFIGURED",
+				"Stripe is not configured, so a card refund cannot be issued")
+			return
+		}
+		refundID, refundStatus, refundErr := refundInvoicePayment(ctx, client, req.InvoiceID, invoiceData,
+			req.AmountPence, alreadyPence, req.NurseryID, req.Reason)
+		if refundErr != nil {
+			if errors.Is(refundErr, errNoStripePayment) {
+				httpjson.WriteError(w, http.StatusBadRequest, "NO_STRIPE_PAYMENT",
+					"This invoice has no card payment recorded at Stripe, so there is nothing to refund")
+				return
+			}
+			httpjson.WriteError(w, http.StatusBadGateway, "STRIPE_ERROR",
+				"Stripe rejected the refund: "+refundErr.Error())
+			return
+		}
+		entry.StripeRefundID = refundID
+		entry.StripeRefundStatus = refundStatus
 	}
 
 	// A discount with a code behind it is redeemed in the same transaction as
@@ -1674,15 +1924,26 @@ func createLedgerEntry(w http.ResponseWriter, r *http.Request) {
 		entry.ID = docRef.ID
 	}
 
+	// Keep the invoice's own refund total current so the console shows what has
+	// been returned without summing the ledger.
+	if entry.StripeRefundID != "" && req.InvoiceID != "" {
+		_, _ = db.Collection("invoices").Doc(req.InvoiceID).Set(ctx, map[string]any{
+			"refundedPence":  alreadyPence + req.AmountPence,
+			"lastRefundedAt": now,
+			"updatedAt":      now,
+		}, firestore.MergeAll)
+	}
+
 	_ = audit.WriteAudit(ctx, db, audit.Entry{
 		Action:    "ledger.create_entry",
 		ActorUID:  callerUID,
 		TargetUID: req.NurseryID,
 		Metadata: map[string]any{
-			"type":         entry.Type,
-			"amountPence":  req.AmountPence,
-			"reason":       req.Reason,
-			"discountCode": entry.DiscountCode,
+			"type":           entry.Type,
+			"amountPence":    req.AmountPence,
+			"reason":         req.Reason,
+			"discountCode":   entry.DiscountCode,
+			"stripeRefundId": entry.StripeRefundID,
 		},
 	})
 

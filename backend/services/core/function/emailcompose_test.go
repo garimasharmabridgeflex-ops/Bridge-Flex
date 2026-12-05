@@ -45,7 +45,7 @@ func TestComposeAdminMessageCompletesHalfSetCallToAction(t *testing.T) {
 		t.Errorf("ctaUrl = %q, want %q", got["ctaUrl"], appHomeURL)
 	}
 	// Link but no label: the button still needs text.
-	if got := composeAdminMessage("Body", "Sam Taylor", "", "https://example.com/x"); got["ctaLabel"] != "Open K Flex" {
+	if got := composeAdminMessage("Body", "Sam Taylor", "", "https://example.com/x"); got["ctaLabel"] != "Open KFlex" {
 		t.Errorf("ctaLabel = %q, want a default label", got["ctaLabel"])
 	}
 }

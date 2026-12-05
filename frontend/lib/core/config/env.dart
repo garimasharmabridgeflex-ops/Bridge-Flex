@@ -116,6 +116,7 @@ enum ApiFunction {
   getInvoice(8209),
   markInvoicePaid(8210),
   createLedgerEntry(8211),
+  cancelSubscription(8213),
 
   // Phase 10: card billing through Stripe (functions-payments). Checkout and
   // the billing portal are Stripe-hosted pages, so no card data reaches the

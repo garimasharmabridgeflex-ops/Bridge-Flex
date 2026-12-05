@@ -102,7 +102,17 @@ class NurserySubscription {
   bool get isActive => status == 'active';
   bool get isExpired => status == 'expired' || status == 'cancelled';
   bool get isPastDue => status == 'past_due';
-  bool get paidByCard => stripeSubscriptionId.isNotEmpty || paymentMethod == 'stripe';
+
+  /// Pay As You Go is billed per booking: there is no renewal date and no card
+  /// subscription, so nothing about it can be "fixed" by updating a card.
+  bool get isPayAsYouGo => planId == 'payg';
+
+  /// A live card relationship is a Stripe subscription. A PAYG row can carry a
+  /// Stripe customer (from a checkout) without any subscription behind it, and
+  /// treating that as a card membership produced a "Manage billing" button that
+  /// could only ever fail.
+  bool get paidByCard =>
+      stripeSubscriptionId.isNotEmpty || (stripeCustomerId.isNotEmpty && !isPayAsYouGo);
 
   factory NurserySubscription.fromJson(Map<String, dynamic> json) {
     DateTime parseDate(dynamic v) {

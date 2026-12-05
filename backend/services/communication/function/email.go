@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -83,7 +84,7 @@ const (
 // RenderTemplate builds the subject, HTML body, and plain text body. The
 // per-template switch returns only its *content*; the branded shell and the
 // preference footer are added once, at the end, so an email can never ship
-// without the K Flex header or (for non-essential mail) a way to opt out.
+// without the KFlex header or (for non-essential mail) a way to opt out.
 func RenderTemplate(template EmailTemplate, data map[string]string, isEssential bool, lineItems ...EmailLineItem) (subject, htmlBody, textBody string, err error) {
 	name := data["name"]
 	if name == "" {
@@ -94,20 +95,20 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 
 	switch template {
 	case TemplateWelcome:
-		subject = "Welcome to K Flex"
+		subject = "Welcome to KFlex"
 		preheader = "Your account is ready — here is what happens next."
-		bodyHTML = fmt.Sprintf(`<h2 style="%s">Welcome to K Flex, %s</h2>
+		bodyHTML = fmt.Sprintf(`<h2 style="%s">Welcome to KFlex, %s</h2>
 <p style="%s">Your account is created. Here is what happens next:</p>
 <ul style="margin:0 0 14px; padding-left:20px; font-size:15px; line-height:1.6; color:#1E293B;">
   <li style="margin:0 0 6px;">Tell us whether you are a nursery or a practitioner.</li>
   <li style="margin:0 0 6px;">Complete your profile — the more complete it is, the better your matches.</li>
   <li style="margin:0 0 6px;">Upload your documents. Our team verifies them, usually within one working day.</li>
 </ul>
-%s`, styleH2, escape(name), styleParagraph, ctaButton("Open K Flex", appLink(data["appUrl"], "/home"), "#2563EB"))
-		bodyText = fmt.Sprintf("Welcome to K Flex, %s!\n\nYour account is created. Sign in to pick your account type, complete your profile and upload your documents.", name)
+%s`, styleH2, escape(name), styleParagraph, ctaButton("Open KFlex", appLink(data["appUrl"], "/home"), "#2563EB"))
+		bodyText = fmt.Sprintf("Welcome to KFlex, %s!\n\nYour account is created. Sign in to pick your account type, complete your profile and upload your documents.", name)
 
 	case TemplateShiftConfirmed:
-		subject = "Your shift is confirmed — K Flex"
+		subject = "Your shift is confirmed — KFlex"
 		preheader = "The nursery approved your application."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Shift confirmed</h2>
 <p style="%s">Hi %s, the nursery approved your application. The shift details — address, times and who to ask for — are in the app.</p>
@@ -115,7 +116,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, your shift has been confirmed. Open the app to view details.", name)
 
 	case TemplateDocumentReviewed:
-		subject = "Document review update — K Flex"
+		subject = "Document review update — KFlex"
 		preheader = "A document you uploaded has been reviewed."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Document review update</h2>
 <p style="%s">Hi %s, a document you uploaded has been reviewed. %s</p>
@@ -123,7 +124,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, a document you uploaded has been reviewed. %s", name, data["outcome"])
 
 	case TemplatePolicyNotice:
-		subject = "Updated Terms and Policies — K Flex"
+		subject = "Updated Terms and Policies — KFlex"
 		preheader = "We have updated our terms or policies."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Policy update</h2>
 <p style="%s">Hi %s, our terms and conditions or policies have been updated. You will be asked to accept the latest version in the app.</p>
@@ -131,7 +132,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, our terms and conditions or policies have been updated.", name)
 
 	case TemplateNurseryApproved:
-		subject = "Your K Flex nursery account is approved"
+		subject = "Your KFlex nursery account is approved"
 		preheader = "Your 14-day free trial starts now."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Nursery approved</h2>
 <p style="%s">Hi %s, your nursery registration is approved and your 14-day free trial started on <strong>%s</strong>. You can post shifts and book practitioners now.</p>
@@ -139,7 +140,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, your nursery registration is approved and your 14-day free trial started on %s.", name, data["trialStart"])
 
 	case TemplateNurseryRejected:
-		subject = "Action needed on your K Flex nursery registration"
+		subject = "Action needed on your KFlex nursery registration"
 		preheader = "We need a little more information."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Registration needs attention</h2>
 <p style="%s">Hi %s, your nursery registration needs more information before it can be approved.</p>
@@ -148,15 +149,15 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, your nursery registration needs more information: %s", name, data["reason"])
 
 	case TemplateVettingApproved:
-		subject = "Your K Flex verification is complete"
-		preheader = "You are verified — DBS checked by K Flex."
-		bodyHTML = fmt.Sprintf(`<h2 style="%s">Verified — DBS Checked by K Flex</h2>
+		subject = "Your KFlex verification is complete"
+		preheader = "You are verified — DBS checked by KFlex."
+		bodyHTML = fmt.Sprintf(`<h2 style="%s">Verified — DBS Checked by KFlex</h2>
 <p style="%s">Hi %s, your identity and DBS checks are complete. You can apply for shifts now.</p>
 %s`, styleH2, styleParagraph, escape(name), ctaButton("Browse open shifts", appLink(data["appUrl"], "/home"), "#059669"))
 		bodyText = fmt.Sprintf("Hi %s, your identity and DBS checks are complete. You can apply for shifts now.", name)
 
 	case TemplateVettingRejected:
-		subject = "Action needed on your K Flex verification"
+		subject = "Action needed on your KFlex verification"
 		preheader = "We need more information before we can verify you."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Verification needs attention</h2>
 <p style="%s">Hi %s, we need more information before your verification can be completed.</p>
@@ -165,7 +166,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, we need more information: %s", name, data["reason"])
 
 	case TemplateInvoiceGenerated:
-		subject = fmt.Sprintf("Invoice %s from K Flex", data["invoiceNumber"])
+		subject = fmt.Sprintf("Invoice %s from KFlex", data["invoiceNumber"])
 		preheader = fmt.Sprintf("%s is due on %s.", data["total"], data["dueDate"])
 		// The card page only exists once the charge has been mirrored into
 		// Stripe. The fallback used to promise "a card payment link will follow
@@ -199,7 +200,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, we have received your payment of %s for invoice %s. Thank you.", name, data["total"], data["invoiceNumber"])
 
 	case TemplateTimesheetApproved:
-		subject = "Your timesheet was approved — K Flex"
+		subject = "Your timesheet was approved — KFlex"
 		preheader = "Your hours have been approved for payroll."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Timesheet approved</h2>
 <p style="%s">Hi %s, your timesheet for <strong>%s</strong> was approved. %s hours will be included in the next payroll run.</p>
@@ -208,7 +209,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 			name, data["shiftTitle"], data["hours"])
 
 	case TemplateTimesheetCorrection:
-		subject = "Your timesheet needs a correction — K Flex"
+		subject = "Your timesheet needs a correction — KFlex"
 		preheader = "Please review and resubmit your hours."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Timesheet needs a correction</h2>
 <p style="%s">Hi %s, the nursery asked for a change to your timesheet for <strong>%s</strong>.</p>
@@ -225,24 +226,24 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, payroll for %s has been paid. Your payslip shows %s gross.", name, data["periodLabel"], data["amount"])
 
 	case TemplateAccountDeleted:
-		subject = "Your K Flex account has been deleted"
+		subject = "Your KFlex account has been deleted"
 		preheader = "Your account and profile have been removed."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Your account has been deleted</h2>
-<p style="%s">Hi %s, your K Flex account has been deleted and your profile removed, as you requested. Records we must keep for tax and safeguarding (invoices, timesheets and payroll already settled) are retained for the period the law requires, then deleted.</p>
+<p style="%s">Hi %s, your KFlex account has been deleted and your profile removed, as you requested. Records we must keep for tax and safeguarding (invoices, timesheets and payroll already settled) are retained for the period the law requires, then deleted.</p>
 <p style="%s">If this was not you, reply to this email immediately.</p>`, styleH2, styleParagraph, escape(name), styleParagraph)
-		bodyText = fmt.Sprintf("Hi %s, your K Flex account has been deleted and your profile removed, as you requested.\n\nRecords we must keep for tax and safeguarding are retained for the period the law requires, then deleted.\n\nIf this was not you, reply to this email immediately.", name)
+		bodyText = fmt.Sprintf("Hi %s, your KFlex account has been deleted and your profile removed, as you requested.\n\nRecords we must keep for tax and safeguarding are retained for the period the law requires, then deleted.\n\nIf this was not you, reply to this email immediately.", name)
 
 	case TemplatePasswordChanged:
-		subject = "Your K Flex password was changed"
+		subject = "Your KFlex password was changed"
 		preheader = "If this was not you, secure your account now."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Your password was changed</h2>
-<p style="%s">Hi %s, the password on your K Flex account was just changed. If this was you, there is nothing else to do.</p>
+<p style="%s">Hi %s, the password on your KFlex account was just changed. If this was you, there is nothing else to do.</p>
 <p style="%s">If it was not, reset your password immediately and contact us.</p>
 %s`, styleH2, styleParagraph, escape(name), styleParagraph, ctaButton("Reset my password", "https://kflex.co.uk/forgot-password", "#DC2626"))
-		bodyText = fmt.Sprintf("Hi %s, the password on your K Flex account was just changed. If this was not you, reset it immediately.", name)
+		bodyText = fmt.Sprintf("Hi %s, the password on your KFlex account was just changed. If this was not you, reset it immediately.", name)
 
 	case TemplateSubscriptionUpdated:
-		subject = "Your K Flex membership has been updated"
+		subject = "Your KFlex membership has been updated"
 		preheader = fmt.Sprintf("Your nursery is now on %s.", data["planName"])
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Membership updated</h2>
 <p style="%s">Hi %s, your nursery is now on <strong>%s</strong>. No payment has been taken in the app — settlement is by invoice.</p>
@@ -250,7 +251,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 		bodyText = fmt.Sprintf("Hi %s, your nursery is now on %s. No payment has been taken in the app.", name, data["planName"])
 
 	case TemplateTrialEnding:
-		subject = "Your K Flex free trial ends soon"
+		subject = "Your KFlex free trial ends soon"
 		preheader = "Choose a plan to keep posting shifts."
 		bodyHTML = fmt.Sprintf(`<h2 style="%s">Your trial is ending</h2>
 <p style="%s">Hi %s, your 14-day free trial ends on <strong>%s</strong>. Choose a membership plan in the app to keep posting shifts after that. You will not be charged automatically.</p>
@@ -261,7 +262,7 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 	case TemplateAdminMessage, TemplateCustom:
 		subject = strings.TrimSpace(data["subject"])
 		if subject == "" {
-			subject = "A message from K Flex"
+			subject = "A message from KFlex"
 		}
 		preheader = firstLine(data["body"])
 		// The console composer is Markdown, so an administrator can send a
@@ -284,9 +285,9 @@ func RenderTemplate(template EmailTemplate, data map[string]string, isEssential 
 
 	textBody = bodyText
 	if isEssential {
-		textBody += "\n\n— K Flex"
+		textBody += "\n\n— KFlex"
 	} else {
-		textBody += "\n\n---\nYou are receiving this email because you have a K Flex account. Manage your email preferences at https://kflex.co.uk/unsubscribe"
+		textBody += "\n\n---\nYou are receiving this email because you have a KFlex account. Manage your email preferences at https://kflex.co.uk/unsubscribe"
 	}
 	return subject, htmlBody, textBody, nil
 }
@@ -362,13 +363,27 @@ func ctaButton(label, url, colour string) string {
 		escape(url), colour, escape(label))
 }
 
+// brandLogoURL is the absolute URL of the app mark in the email header.
+//
+// It has to be absolute and publicly hosted: a relative path renders as a
+// broken image in every client, and an attachment is stripped by Gmail. The
+// file is served from the same hosting origin as the rest of the public site
+// (see backend/public/email-logo.png).
+func brandLogoURL() string {
+	base := strings.TrimSpace(os.Getenv("APP_PUBLIC_URL"))
+	if base == "" {
+		base = "https://kvision-503115.web.app"
+	}
+	return strings.TrimRight(base, "/") + "/email-logo.png"
+}
+
 // emailShell wraps a template body in the branded, table-based layout email
 // clients understand. Inline styles only: Gmail and Outlook strip <style>.
 func emailShell(preheader, bodyHTML string, isEssential bool) string {
-	footer := `<p style="margin:0 0 6px; font-size:12px; line-height:1.5; color:#94A3B8;">You are receiving this because you have a K Flex account.</p>
-      <p style="margin:0; font-size:12px; line-height:1.5; color:#94A3B8;"><a href="https://kflex.co.uk/unsubscribe" style="color:#94A3B8;">Manage email preferences</a> · K Flex, United Kingdom</p>`
+	footer := `<p style="margin:0 0 6px; font-size:12px; line-height:1.5; color:#94A3B8;">You are receiving this because you have a KFlex account.</p>
+      <p style="margin:0; font-size:12px; line-height:1.5; color:#94A3B8;"><a href="https://kflex.co.uk/unsubscribe" style="color:#94A3B8;">Manage email preferences</a> · KFlex, United Kingdom</p>`
 	if isEssential {
-		footer = `<p style="margin:0; font-size:12px; line-height:1.5; color:#94A3B8;">This is an important account message from K Flex · United Kingdom</p>`
+		footer = `<p style="margin:0; font-size:12px; line-height:1.5; color:#94A3B8;">This is an important account message from KFlex · United Kingdom</p>`
 	}
 
 	hidden := ""
@@ -377,15 +392,15 @@ func emailShell(preheader, bodyHTML string, isEssential bool) string {
 	}
 
 	return `<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>K Flex</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KFlex</title></head>
 <body style="margin:0; padding:0; background:#F1F5F9;">
 ` + hidden + `
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1F5F9; padding:24px 12px;">
   <tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px; background:#ffffff; border-radius:16px; overflow:hidden; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
       <tr><td style="background:#1B2A4A; padding:20px 28px;">
-        <span style="display:inline-block; width:34px; height:34px; line-height:34px; text-align:center; border-radius:10px; background:#2563EB; color:#ffffff; font-weight:800; font-size:16px; vertical-align:middle;">K</span>
-        <span style="margin-left:10px; color:#ffffff; font-weight:700; font-size:15px; vertical-align:middle; letter-spacing:0.3px;">K Flex</span>
+        <img src="` + brandLogoURL() + `" width="40" height="40" alt="KFlex" style="display:inline-block; width:40px; height:40px; border:0; outline:none; text-decoration:none; border-radius:10px; vertical-align:middle;">
+        <span style="margin-left:10px; color:#ffffff; font-weight:700; font-size:15px; vertical-align:middle; letter-spacing:0.3px;">KFlex</span>
       </td></tr>
       <tr><td style="padding:28px;">
 ` + bodyHTML + `

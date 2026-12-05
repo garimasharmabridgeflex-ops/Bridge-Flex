@@ -672,7 +672,7 @@ func disputeTimesheet(w http.ResponseWriter, r *http.Request) {
 	// when someone else (an admin) raised it against their shift.
 	_ = notifyInApp(ctx, db, updated.StaffID, "timesheet_disputed",
 		"Timesheet disputed",
-		"A dispute has been raised against your submitted hours. K Flex administration will review it.",
+		"A dispute has been raised against your submitted hours. KFlex administration will review it.",
 		map[string]any{"timesheetId": updated.ID, "shiftId": updated.ShiftID, "reason": req.Reason},
 	)
 	if updated.NurseryID != callerUID {
@@ -817,8 +817,8 @@ func adminApproveTimesheet(w http.ResponseWriter, r *http.Request) {
 	// subscriber, so a practitioner whose dispute or 48-hour escalation was
 	// resolved never found out unless they reopened the screen themselves.
 	_ = notifyInApp(ctx, db, updated.StaffID, "timesheet_admin_approved",
-		"Timesheet approved by K Flex",
-		fmt.Sprintf("Your timesheet for shift %s was reviewed and approved by K Flex administration.", updated.ShiftID),
+		"Timesheet approved by KFlex",
+		fmt.Sprintf("Your timesheet for shift %s was reviewed and approved by KFlex administration.", updated.ShiftID),
 		map[string]any{"timesheetId": updated.ID, "shiftId": updated.ShiftID, "totalGrossPayPence": updated.TotalGrossPayPence},
 	)
 
@@ -1139,10 +1139,10 @@ func escalateUnresponsiveTimesheets(w http.ResponseWriter, r *http.Request) {
 			})
 			// Payable Hours Rule (Decision 11): wages are never withheld while a
 			// nursery sits on a timesheet. Tell the practitioner their hours have
-			// moved to K Flex for approval so the silence is not read as a problem.
+			// moved to KFlex for approval so the silence is not read as a problem.
 			_ = notifyInApp(ctx, db, ts.StaffID, "timesheet_escalated",
-				"Timesheet escalated to K Flex",
-				"The nursery did not review your timesheet within 48 hours, so K Flex administration will approve it.",
+				"Timesheet escalated to KFlex",
+				"The nursery did not review your timesheet within 48 hours, so KFlex administration will approve it.",
 				map[string]any{"timesheetId": doc.Ref.ID, "shiftId": ts.ShiftID},
 			)
 		}

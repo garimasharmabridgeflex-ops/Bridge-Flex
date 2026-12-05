@@ -191,7 +191,51 @@ class NurserySubscriptionCard extends ConsumerWidget {
           );
         }
 
-        // Active subscription or Pay As You Go.
+        // Pay As You Go is billed per booking: there is no renewal date and no
+        // card subscription to fix, so it never shows the past-due banner. The
+        // old card fell through to "Payment failed — update your card" and a
+        // Fix card button that could only answer "no card on file".
+        if (sub.isPayAsYouGo) {
+          return _BannerShell(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        sub.planName,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: Color(0xFF0F172A)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Billed per booking — no monthly charge',
+                        style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: () => context.push('/billing/invoices'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Invoices', style: TextStyle(fontSize: 12), maxLines: 1),
+                ),
+              ],
+            ),
+          );
+        }
+
+        // Active subscription.
         final pastDue = sub.isPastDue;
         return _BannerShell(
           child: Row(

@@ -114,6 +114,17 @@ class BillingRepository {
     return url;
   }
 
+  /// Cancels a card membership at the close of the period the nursery has
+  /// already paid for. The recurring charge is stopped at Stripe, which is the
+  /// only place it can be stopped; the local row is updated in the same call so
+  /// the app reflects it before the webhook lands.
+  Future<void> cancelSubscription({String? reason}) async {
+    await _api.post(
+      ApiFunction.cancelSubscription,
+      body: {'reason': ?reason},
+    );
+  }
+
   Future<void> markInvoicePaid({
     required String invoiceId,
     required String paymentReference,

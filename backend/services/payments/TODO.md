@@ -79,6 +79,7 @@ signing secret, and set `APP_PUBLIC_URL` if the hosting domain changes.
 - No Stripe Go SDK: every call is a plain form-encoded REST request, and the
   signature check is implemented in `function/stripe.go`, keeping the module's
   dependency set to functions-framework + Firestore/Firebase.
-- Cancellation of a card subscription happens in Stripe (portal or webhook);
-  core's `CancelSubscription` refuses with `USE_BILLING_PORTAL` for those rows
-  rather than flipping local flags while the card keeps being charged.
+- Cancellation of a card subscription happens at Stripe first: core's
+  `CancelSubscription` sets `cancel_at_period_end` on the Stripe subscription and
+  only then flips the local row, so a cancelled membership never keeps charging
+  the card. Stripe's webhook carries the final state.

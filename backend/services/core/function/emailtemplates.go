@@ -288,26 +288,26 @@ func starterEmailTemplates() []EmailTemplateDoc {
 			Slug:     "welcome-greeting",
 			Name:     "Welcome / greeting",
 			Category: "greeting",
-			Subject:  "Welcome to K Flex",
+			Subject:  "Welcome to KFlex",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
-				"Welcome to K Flex — thank you for joining.\n\n" +
+				"Welcome to KFlex — thank you for joining.\n\n" +
 				"A quick start:\n\n" +
 				"- Choose whether you are a **nursery** or a **practitioner**.\n" +
 				"- Complete your profile so we can match you well.\n" +
 				"- Upload your documents; our team verifies them, usually within one working day.\n\n" +
 				"If you get stuck, just reply to this email.\n\n" +
-				"— The K Flex team",
+				"— The KFlex team",
 		},
 		{
 			Slug:     "payment-reminder",
 			Name:     "Invoice payment reminder",
 			Category: "payments",
-			Subject:  "Reminder: your K Flex invoice is due",
+			Subject:  "Reminder: your KFlex invoice is due",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
-				"This is a friendly reminder that your K Flex invoice is due.\n\n" +
+				"This is a friendly reminder that your KFlex invoice is due.\n\n" +
 				"You can see the amount, the itemised shifts and the pay-by-card link under **Invoices** in the app.\n\n" +
 				"If you have already paid, thank you — please ignore this message.\n\n" +
-				"— K Flex billing",
+				"— KFlex billing",
 			CTALabel: "View my invoices",
 			CTAURL:   appHomeURL,
 		},
@@ -319,7 +319,7 @@ func starterEmailTemplates() []EmailTemplateDoc {
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
 				"Thank you — your payment has been received and your account is up to date.\n\n" +
 				"Your invoice is available under **Invoices** in the app at any time.\n\n" +
-				"— K Flex billing",
+				"— KFlex billing",
 		},
 		{
 			Slug:     "document-needed",
@@ -331,7 +331,7 @@ func starterEmailTemplates() []EmailTemplateDoc {
 				"- a clear photo of your **DBS certificate** (all four corners visible), and\n" +
 				"- proof of your **right to work** in the UK.\n\n" +
 				"Uploading takes a minute from your profile, and reviewing it is usually same-day.\n\n" +
-				"— K Flex compliance",
+				"— KFlex compliance",
 			CTALabel: "Upload documents",
 			CTAURL:   appHomeURL,
 			Essential: true,
@@ -342,9 +342,9 @@ func starterEmailTemplates() []EmailTemplateDoc {
 			Category: "compliance",
 			Subject:  "Your DBS check needs renewing",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
-				"Your DBS certificate is due for renewal. To keep working through K Flex, please update your certificate details and upload the new certificate.\n\n" +
+				"Your DBS certificate is due for renewal. To keep working through KFlex, please update your certificate details and upload the new certificate.\n\n" +
 				"If you are on the Update Service, share the status check and we will verify it for you.\n\n" +
-				"— K Flex compliance",
+				"— KFlex compliance",
 			CTALabel: "Update my DBS",
 			CTAURL:   appHomeURL,
 			Essential: true,
@@ -353,11 +353,11 @@ func starterEmailTemplates() []EmailTemplateDoc {
 			Slug:     "profile-nudge",
 			Name:     "Finish your profile",
 			Category: "general",
-			Subject:  "Finish your K Flex profile to get matched",
+			Subject:  "Finish your KFlex profile to get matched",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
 				"Your profile is not finished yet — and that is what nurseries look at when they choose who to book.\n\n" +
 				"Add your experience, availability and a short bio. It takes about five minutes and makes a real difference to how often you are booked.\n\n" +
-				"— The K Flex team",
+				"— The KFlex team",
 			CTALabel: "Finish my profile",
 			CTAURL:   appHomeURL,
 		},
@@ -365,22 +365,22 @@ func starterEmailTemplates() []EmailTemplateDoc {
 			Slug:     "seasonal-greeting",
 			Name:     "Seasonal greeting",
 			Category: "greeting",
-			Subject:  "A note from K Flex",
+			Subject:  "A note from KFlex",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
-				"Wishing you a restful break from all of us at K Flex.\n\n" +
+				"Wishing you a restful break from all of us at KFlex.\n\n" +
 				"Thank you for being part of the platform this year.\n\n" +
-				"— The K Flex team",
+				"— The KFlex team",
 		},
 		{
 			Slug:     "maintenance-notice",
 			Name:     "Planned maintenance notice",
 			Category: "general",
-			Subject:  "K Flex maintenance this weekend",
+			Subject:  "KFlex maintenance this weekend",
 			BodyMarkdown: "Hi {{first_name}},\n\n" +
-				"K Flex will be unavailable for a short maintenance window this weekend.\n\n" +
+				"KFlex will be unavailable for a short maintenance window this weekend.\n\n" +
 				"**When:** Sunday, 02:00–03:00\n\n" +
 				"Nothing you have saved is affected. If you have a shift during that window, everything you need is already in your confirmation email.\n\n" +
-				"— K Flex operations",
+				"— KFlex operations",
 			Essential: true,
 		},
 	}

@@ -200,7 +200,7 @@ func runRecheckRemindersAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 // runRecheckReminders warns practitioners 30 days before their DBS recheck is
-// due. It only considers practitioners already approved by K Flex.
+// due. It only considers practitioners already approved by KFlex.
 func runRecheckReminders(ctx context.Context, db *firestore.Client) (int, error) {
 	now := time.Now().UTC()
 	windowEnd := now.AddDate(0, 0, 30)
@@ -227,7 +227,7 @@ func runRecheckReminders(ctx context.Context, db *firestore.Client) (int, error)
 			continue
 		}
 		_ = notifyInApp(ctx, db, doc.Ref.ID, "dbs_recheck_due", "DBS recheck due soon",
-			"Your DBS recheck is due by "+p.DBSRecheckDue.Format("2 Jan 2006")+". Please contact K Flex.",
+			"Your DBS recheck is due by "+p.DBSRecheckDue.Format("2 Jan 2006")+". Please contact KFlex.",
 			map[string]any{"dbsRecheckDue": p.DBSRecheckDue.Format(time.RFC3339)})
 		if _, err := doc.Ref.Set(ctx, map[string]any{
 			"dbsRecheckReminderSentAt": now,

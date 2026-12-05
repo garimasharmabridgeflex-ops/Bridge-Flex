@@ -30,6 +30,7 @@ import '../features/billing/presentation/subscriptions_screen.dart';
 import '../features/shifts/presentation/post_shift_screen.dart';
 import '../features/shifts/presentation/shift_detail_screen.dart';
 import '../core/analytics/analytics_service.dart';
+import '../shared/widgets/photo_source_sheet.dart';
 import 'providers.dart';
 
 /// Bridges Riverpod's authStateProvider/ownProfileProvider into go_router's
@@ -47,8 +48,14 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefreshNotifier(ref);
 
+  // Android destroys the app to free memory for the camera, so taking a photo
+  // cold-starts the app. If that photo was recovered (captureLostPick ran
+  // before runApp), start back on the screen that was mid-upload instead of
+  // dropping the nursery on the shifts tab with nothing to show for it.
+  final hasRecoveredPhoto = ref.read(recoveredPickProvider) != null;
+
   return GoRouter(
-    initialLocation: '/',
+    initialLocation: hasRecoveredPhoto ? '/profile/edit' : '/',
     refreshListenable: refresh,
     observers: [ref.watch(analyticsObserverProvider)],
     redirect: (context, state) {

@@ -51,6 +51,26 @@ func TestRenderTemplateCoversEveryTemplate(t *testing.T) {
 	}
 }
 
+// TestEmailShellCarriesTheHostedLogo guards the branded header. The shell used
+// to draw a blue "K" in a span, so every email arrived with a plain letter
+// instead of the app mark. The header now points at the hosted logo and keeps
+// the wordmark beside it as the fallback for clients that block remote images.
+func TestEmailShellCarriesTheHostedLogo(t *testing.T) {
+	_, htmlBody, _, err := RenderTemplate(TemplateWelcome, map[string]string{"name": "Sam"}, true)
+	if err != nil {
+		t.Fatalf("RenderTemplate: %v", err)
+	}
+	if !strings.Contains(htmlBody, "/email-logo.png") {
+		t.Error("email header does not reference the hosted logo")
+	}
+	if !strings.Contains(htmlBody, `alt="KFlex"`) {
+		t.Error("logo image has no alt text for clients that block images")
+	}
+	if !strings.Contains(htmlBody, ">KFlex</span>") {
+		t.Error("wordmark fallback missing beside the logo")
+	}
+}
+
 // TestRenderTemplateRejectsUnknown keeps the fail-closed behaviour: an
 // unknown template must error rather than send an empty message.
 func TestRenderTemplateRejectsUnknown(t *testing.T) {

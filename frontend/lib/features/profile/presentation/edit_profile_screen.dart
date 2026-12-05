@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme.dart';
@@ -63,6 +64,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   String? _photoUrl;
   Uint8List? _newPhotoBytes;
   List<String> _photos = [];
+  bool _recoveredChecked = false;
+  int _recoveredRetries = 0;
 
   NurseryType _nurseryType = NurseryType.unspecified;
   List<String> _facilities = [];
@@ -127,6 +130,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_recoveredChecked) return;
+    _recoveredChecked = true;
+    // Applying a recovered photo uploads it, which calls setState — defer to
+    // after this frame rather than mutating state during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _applyRecoveredPick());
+  }
+
+  @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
@@ -171,11 +184,64 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   Future<void> _addNurseryPhoto() async {
     if (_photos.length >= _maxNurseryPhotos) return;
+    final picked = await pickImageWithSourceSheet(context);
+    if (picked == null) return;
+    await _uploadNurseryPhoto(picked);
+  }
+
+  /// Uses a photo the OS handed back after Android destroyed the app to make
+  /// room for the camera.
+  ///
+  /// Taking a photo launches a separate camera activity; under memory pressure
+  /// Android kills the Flutter activity, the app cold-starts on the shifts tab
+  /// and the picker's result is lost. [captureLostPick] (main.dart) stashes it
+  /// in [recoveredPickProvider], and without this the nursery's photo was
+  /// silently dropped. This is the same recovery the DBS screen performs.
+  Future<void> _applyRecoveredPick() async {
+    if (!mounted) return;
+    final recovered = ref.read(recoveredPickProvider);
+    if (recovered == null) return;
+
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (user == null) {
+      // Cold start: Auth has not resolved yet. Retry briefly rather than
+      // dropping the photo, but do not spin forever for a signed-out user.
+      if (_recoveredRetries++ < 10) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+        if (mounted) await _applyRecoveredPick();
+      }
+      return;
+    }
+
+    Profile? profile;
+    try {
+      profile = await ref.read(ownProfileProvider.future);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+
+    ref.read(recoveredPickProvider.notifier).state = null;
+
+    if (profile?.role != UserRole.nursery) {
+      final bytes = await recovered.readAsBytes();
+      if (!mounted) return;
+      setState(() => _newPhotoBytes = bytes);
+      return;
+    }
+
+    // Hydrate the saved list first: updateProfile(photos: ...) replaces the
+    // whole array, so uploading from an empty list would drop the photos the
+    // nursery had already added.
+    _photos = List<String>.from(profile?.photos ?? const <String>[]);
+    await _uploadNurseryPhoto(recovered);
+  }
+
+  Future<void> _uploadNurseryPhoto(XFile picked) async {
+    if (_photos.length >= _maxNurseryPhotos) return;
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
     try {
-      final picked = await pickImageWithSourceSheet(context);
-      if (picked == null) return;
       setState(() => _loading = true);
       final bytes = await picked.readAsBytes();
       final url = await ref.read(profileRepositoryProvider).uploadNurseryPhotoBytes(

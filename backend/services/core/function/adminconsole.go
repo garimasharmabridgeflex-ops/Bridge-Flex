@@ -185,7 +185,7 @@ func composeAdminMessage(body, name, ctaLabel, ctaURL string) map[string]string 
 		ctaURL = appHomeURL
 	}
 	if ctaURL != "" && ctaLabel == "" {
-		ctaLabel = "Open K Flex"
+		ctaLabel = "Open KFlex"
 	}
 
 	body = personalise(body, name)
@@ -319,7 +319,7 @@ func getMailSettings(w http.ResponseWriter, r *http.Request) {
 			"port":               "587",
 			"username":           "",
 			"from":               "",
-			"fromName":           "K Flex",
+			"fromName":           "KFlex",
 		})
 		return
 	}
@@ -387,7 +387,7 @@ func updateMailSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.FromName == "" {
-		req.FromName = "K Flex"
+		req.FromName = "KFlex"
 	}
 
 	db, err := fsDB(ctx)

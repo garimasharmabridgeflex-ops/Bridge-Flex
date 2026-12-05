@@ -29,6 +29,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
     with WidgetsBindingObserver {
   String? _busyPlanId;
   bool _busyPortal = false;
+  bool _busyCancel = false;
 
   @override
   void initState() {
@@ -255,6 +256,68 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
     );
   }
 
+  /// Cancels a card membership at the end of the period already paid for. The
+  /// recurring charge itself is stopped at Stripe by the backend, so the app
+  /// cannot end a paid period early or leave the card being billed.
+  Future<void> _cancelMembership() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel membership?'),
+        content: const Text(
+          'Your plan stays active until the end of the period you have already paid for, then ends. '
+          'No further payment will be taken. No refund is issued for the current period.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep membership'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Cancel membership', style: TextStyle(color: Color(0xFFB91C1C))),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _busyCancel = true);
+    try {
+      await ref.read(billingRepositoryProvider).cancelSubscription();
+      ref.invalidate(nurserySubscriptionProvider);
+      _showMessage('Membership cancelled — it ends at the close of the current period.');
+    } on ApiException catch (e) {
+      _showMessage(e.code == 'PAYMENTS_NOT_CONFIGURED'
+          ? 'Card payments are being switched on — please try again shortly.'
+          : e.message);
+    } catch (_) {
+      _showMessage('Could not cancel the membership. Please try again.');
+    } finally {
+      if (mounted) setState(() => _busyCancel = false);
+    }
+  }
+
+  Widget _cancelMembershipButton() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: TextButton(
+        onPressed: _busyCancel ? null : _cancelMembership,
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFFB91C1C),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+        ),
+        child: _busyCancel
+            ? const SizedBox(
+                height: 14,
+                width: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('Cancel membership', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = ref.watch(ownProfileProvider).valueOrNull;
@@ -352,6 +415,21 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                         );
                       }
 
+                      // Pay As You Go has no renewal date and no card
+                      // subscription, so it is always a healthy active row —
+                      // never a payment failure to "fix".
+                      if (sub.isPayAsYouGo) {
+                        return _StatusCard(
+                          title: sub.planName,
+                          subtitle: 'Billed per booking',
+                          badge: 'Active',
+                          badgeColor: const Color(0xFF10B981),
+                          icon: Icons.receipt_long_rounded,
+                          details:
+                              'No monthly subscription and no saved card. Each booking fee is invoiced separately and paid by card when the invoice is issued.',
+                        );
+                      }
+
                       if (sub.status == 'cancelled' || sub.status == 'expired') {
                         return Column(
                           children: [
@@ -388,6 +466,7 @@ class _SubscriptionsScreenState extends ConsumerState<SubscriptionsScreen>
                                 : 'Membership is active. Update your payment card any time in Manage billing.',
                           ),
                           if (sub.paidByCard) _manageBillingButton(),
+                          if (sub.paidByCard && !sub.cancelAtPeriodEnd) _cancelMembershipButton(),
                         ],
                       );
                     },

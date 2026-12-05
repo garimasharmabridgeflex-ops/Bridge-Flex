@@ -360,7 +360,7 @@ func approvePractitionerVetting(w http.ResponseWriter, r *http.Request) {
 		Fields:    []string{"vettingStatus", "dbsCheckedByKFlex", "dbsRecheckDue"},
 	})
 
-	_ = notifyInApp(ctx, db, req.UID, "vetting_approved", "DBS Checked by K Flex",
+	_ = notifyInApp(ctx, db, req.UID, "vetting_approved", "DBS Checked by KFlex",
 		"Your verification is complete. You can now apply for shifts.",
 		map[string]any{"dbsRecheckDue": recheckDue.Format(time.RFC3339)})
 	sendTransactionalEmail(ctx, db, req.UID, "vetting_approved",

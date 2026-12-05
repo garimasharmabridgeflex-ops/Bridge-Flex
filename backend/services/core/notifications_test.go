@@ -36,7 +36,7 @@ func TestNotifyInAppWritesRecordWithoutPushCredentials(t *testing.T) {
 
 	// The wording of a real event: a vetting decision reaching the practitioner.
 	err = notifyInApp(ctx, db, uid, "vetting_approved",
-		"DBS Checked by K Flex",
+		"DBS Checked by KFlex",
 		"Your DBS check has been verified.",
 		map[string]any{"type": "vetting_approved"})
 	if err != nil {
@@ -62,7 +62,7 @@ func TestNotifyInAppWritesRecordWithoutPushCredentials(t *testing.T) {
 		if data["read"] != false {
 			t.Errorf("read = %v, want false", data["read"])
 		}
-		if data["title"] != "DBS Checked by K Flex" {
+		if data["title"] != "DBS Checked by KFlex" {
 			t.Errorf("title = %v, want the title the app shows", data["title"])
 		}
 	}

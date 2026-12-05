@@ -2153,7 +2153,8 @@ function openLedgerEntry(nurseryId, invoiceId, invoiceNumber) {
   openModal(
     'Record credit or refund',
     `
-      <p class="muted" style="margin-bottom:12px;">Adds a ledger entry against ${esc(invoiceNumber || 'this nursery')}. This records the adjustment; it does not move money. Issue card refunds in Stripe, bank refunds at the bank.</p>
+      <p class="muted" style="margin-bottom:8px;">A <strong>refund</strong> is returned to the nursery's card through Stripe. A <strong>credit</strong> or <strong>discount</strong> is a ledger adjustment only — no money moves.</p>
+      <p class="muted" style="margin-bottom:12px;">Refunds are capped at what Stripe actually collected on ${esc(invoiceNumber || 'this invoice')}, so no more can be returned than was paid.</p>
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="ledger-type">Type</label>
@@ -2186,12 +2187,19 @@ async function submitLedgerEntry(nurseryId, invoiceId, button) {
   const reason = document.getElementById('ledger-reason').value.trim();
   if (!(amount > 0)) { showToast('Enter an amount greater than zero', 'error'); return; }
   if (!reason) { showToast('A reason is required', 'error'); return; }
+  // A refund leaves the building: confirm before moving money at Stripe.
+  if (type === 'refund' && !confirm(`Refund ${money(Math.round(amount * 100))} to the nursery's card via Stripe? This cannot be undone.`)) return;
   const run = withBusy(button, async () => {
-    await api('CreateLedgerEntry', {
+    const entry = await api('CreateLedgerEntry', {
       nurseryId, type, amountPence: Math.round(amount * 100), reason, invoiceId
     });
     closeModal();
-    showToast(`${type.charAt(0).toUpperCase() + type.slice(1)} of ${money(Math.round(amount * 100))} recorded`, 'success');
+    showToast(
+      type === 'refund'
+        ? `${money(Math.round(amount * 100))} refunded via Stripe${entry.stripeRefundId ? ` · ${entry.stripeRefundId}` : ''}`
+        : `${type.charAt(0).toUpperCase() + type.slice(1)} of ${money(Math.round(amount * 100))} recorded`,
+      'success'
+    );
   });
   await run();
 }
@@ -3788,7 +3796,7 @@ function openDiscountCodeModal() {
     <div class="form-group"><label class="form-label" for="dc-code">Code</label>
       <input class="form-input" id="dc-code" placeholder="SPRING10" style="text-transform:uppercase;"></div>
     <div class="form-group"><label class="form-label" for="dc-percent">Percent off (1–100)</label>
-      <input class="form-input" id="dc-percent" type="number" min="1" max="100" placeholder="10"></div>
+      <input class="form-input" id="dc-percent" type="number" min="1" max="100" step="0.01" placeholder="10"></div>
     <div class="form-group"><label class="form-label" for="dc-amount">Or fixed amount off (£)</label>
       <input class="form-input" id="dc-amount" type="number" min="0" step="0.01" placeholder="25.00"></div>
     <div class="form-group"><label class="form-label" for="dc-max">Max redemptions (blank = unlimited)</label>

@@ -181,7 +181,9 @@ deploy_http_stripe GenerateWeeklyInvoices
 deploy_http ListInvoices
 deploy_http GetInvoice
 deploy_http MarkInvoicePaid
-deploy_http CreateLedgerEntry
+# Issues card refunds through Stripe, so the key must be mounted — a plain
+# deploy_http here leaves refunds answering PAYMENTS_NOT_CONFIGURED.
+deploy_http_stripe CreateLedgerEntry
 
 # Training modules (Bridge Flex Training & Onboarding Modules spec). The three
 # admin endpoints are gated by the admin custom claim inside the handler, same
@@ -199,7 +201,9 @@ deploy_http GetFeatureFlags
 deploy_http UpdateFeatureFlags
 deploy_http ListAuditLogs
 deploy_http RequestPlanChange
-deploy_http CancelSubscription
+# Cancels the Stripe subscription before flipping local flags, so it needs the
+# same secret as the rest of the card-billing paths.
+deploy_http_stripe CancelSubscription
 deploy_http ListSubscriptionRequests
 
 # Legal policy authoring (Phase 3) — must be deployed for the admin console

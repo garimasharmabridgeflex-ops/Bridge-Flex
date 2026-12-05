@@ -866,17 +866,25 @@ type Invoice struct {
 	UpdatedAt time.Time `firestore:"updatedAt" json:"updatedAt"`
 }
 
-// LedgerEntry records discounts, credits and refunds without money movement (Phase 9).
+// LedgerEntry records discounts, credits and refunds. A refund is returned to
+// the nursery's card through Stripe; a credit or discount is bookkeeping only.
 type LedgerEntry struct {
-	ID           string    `firestore:"-" json:"id"`
-	NurseryID    string    `firestore:"nurseryId" json:"nurseryId"`
-	Type         string    `firestore:"type" json:"type"` // "discount", "refund", "credit"
-	AmountPence  int64     `firestore:"amountPence" json:"amountPence"`
-	Reason       string    `firestore:"reason" json:"reason"`
-	InvoiceID    string    `firestore:"invoiceId,omitempty" json:"invoiceId,omitempty"`
-	DiscountCode string    `firestore:"discountCode,omitempty" json:"discountCode,omitempty"`
-	ActorUID     string    `firestore:"actorUid" json:"actorUid"`
-	CreatedAt    time.Time `firestore:"createdAt" json:"createdAt"`
+	ID           string `firestore:"-" json:"id"`
+	NurseryID    string `firestore:"nurseryId" json:"nurseryId"`
+	Type         string `firestore:"type" json:"type"` // "discount", "refund", "credit"
+	AmountPence  int64  `firestore:"amountPence" json:"amountPence"`
+	Reason       string `firestore:"reason" json:"reason"`
+	InvoiceID    string `firestore:"invoiceId,omitempty" json:"invoiceId,omitempty"`
+	DiscountCode string `firestore:"discountCode,omitempty" json:"discountCode,omitempty"`
+
+	// StripeRefundID is set when the entry actually returned money to the
+	// nursery's card. A credit or a discount is a ledger adjustment only and
+	// leaves it empty.
+	StripeRefundID     string `firestore:"stripeRefundId,omitempty" json:"stripeRefundId,omitempty"`
+	StripeRefundStatus string `firestore:"stripeRefundStatus,omitempty" json:"stripeRefundStatus,omitempty"`
+
+	ActorUID  string    `firestore:"actorUid" json:"actorUid"`
+	CreatedAt time.Time `firestore:"createdAt" json:"createdAt"`
 }
 
 // CancellationPolicy is platformConfig/cancellationPolicy. Fees ship at zero

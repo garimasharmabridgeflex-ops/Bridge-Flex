@@ -3,6 +3,9 @@ package function
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +14,67 @@ import (
 
 	"cloud.google.com/go/firestore"
 )
+
+// TestSandboxBillingPortal covers the "Manage billing" / "Fix card" path: a
+// nursery with a Stripe customer gets a hosted portal URL, and one without a
+// customer gets the NO_CUSTOMER answer the app turns into "no card on file"
+// rather than a Stripe error.
+func TestSandboxBillingPortal(t *testing.T) {
+	if os.Getenv("STRIPE_SECRET_KEY") == "" {
+		t.Skip("STRIPE_SECRET_KEY not set")
+	}
+	if os.Getenv("FIRESTORE_EMULATOR_HOST") == "" {
+		t.Skip("FIRESTORE_EMULATOR_HOST not set")
+	}
+
+	ctx := context.Background()
+	projectID := os.Getenv("GCLOUD_PROJECT")
+	if projectID == "" {
+		projectID = "demo-bridgeflex"
+	}
+	db, err := firestore.NewClient(ctx, projectID)
+	if err != nil {
+		t.Fatalf("firestore client: %v", err)
+	}
+	defer db.Close()
+
+	uid := "sandbox-portal-" + strings.ReplaceAll(time.Now().UTC().Format("20060102-150405"), "-", "")
+
+	// No customer on file: the app must get the explicit sentinel, not a 502.
+	if _, err := startPortalSession(ctx, db, uid); !errors.Is(err, errNoStripeCustomer) {
+		t.Fatalf("expected errNoStripeCustomer, got %v", err)
+	}
+
+	client, err := newStripeClient()
+	if err != nil {
+		t.Fatalf("stripe client: %v", err)
+	}
+	form := url.Values{}
+	form.Set("description", "KFlex sandbox portal test")
+	var customer struct {
+		ID string `json:"id"`
+	}
+	if err := client.do(ctx, http.MethodPost, "/customers", form, &customer); err != nil {
+		t.Fatalf("create customer: %v", err)
+	}
+	if _, err := db.Collection("subscriptions").Doc(uid).Set(ctx, map[string]any{
+		"nurseryId":        uid,
+		"status":           "active",
+		"stripeCustomerId": customer.ID,
+	}); err != nil {
+		t.Fatalf("seed subscription: %v", err)
+	}
+
+	portalURL, err := startPortalSession(ctx, db, uid)
+	if err != nil {
+		t.Fatalf("startPortalSession: %v", err)
+	}
+	if !strings.Contains(portalURL, "billing.stripe.com") {
+		t.Fatalf("expected a Stripe billing portal URL, got %q", portalURL)
+	}
+
+	_, _ = db.Collection("subscriptions").Doc(uid).Delete(ctx)
+}
 
 // TestSandboxCheckoutAndWebhook exercises the real Stripe test-mode API and a
 // local Firestore emulator. It is skipped unless both are available, so the
@@ -152,4 +216,3 @@ func TestSandboxCheckoutAndWebhook(t *testing.T) {
 	_, _ = db.Collection("subscriptions").Doc(uid).Delete(ctx)
 	_, _ = db.Collection("profiles").Doc(uid).Delete(ctx)
 }
-

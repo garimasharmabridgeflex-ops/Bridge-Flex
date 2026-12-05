@@ -49,7 +49,7 @@ func syncPlanPrice(ctx context.Context, client *stripeClient, mode string, plan 
 	productID := plan.StripeProductID
 	if productID == "" {
 		form := url.Values{}
-		form.Set("name", "K Flex "+plan.Name)
+		form.Set("name", "KFlex "+plan.Name)
 		form.Set("metadata[planId]", plan.ID)
 		var product struct {
 			ID string `json:"id"`
@@ -164,11 +164,11 @@ func syncDiscountCodeToStripe(ctx context.Context, client *stripeClient, mode st
 
 	if dc.StripeCouponID == "" {
 		form := url.Values{}
-		form.Set("name", "K Flex "+dc.Code)
+		form.Set("name", "KFlex "+dc.Code)
 		form.Set("duration", "once")
 		form.Set("metadata[discountCode]", dc.Code)
 		if dc.PercentOff > 0 {
-			form.Set("percent_off", strconv.Itoa(dc.PercentOff))
+			form.Set("percent_off", strconv.FormatFloat(dc.PercentOff, 'f', -1, 64))
 		} else {
 			form.Set("amount_off", strconv.FormatInt(dc.AmountOffPence, 10))
 			form.Set("currency", "gbp")

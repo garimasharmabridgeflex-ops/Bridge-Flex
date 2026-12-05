@@ -276,8 +276,8 @@ with `--set-secrets`. Stripe's endpoint is
 A plan document may override its Stripe price with a `stripePriceId` field (used once live-mode
 prices replace the test-mode ones). When a nursery has a `stripeSubscriptionId`, Stripe is the
 source of truth for status and period: core's clock-based trial/period fallbacks skip those rows,
-and core's `CancelSubscription` answers `USE_BILLING_PORTAL` rather than pretending to cancel a
-card that would still be charged.
+and core's `CancelSubscription` sets `cancel_at_period_end` on the Stripe subscription before it
+flips any local flag, so a cancelled membership can never keep charging the card.
 
 Verification: `go test ./function` runs the offline signature/status-mapping tests. The sandbox
 integration test runs only when credentials and an emulator are present:

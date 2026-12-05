@@ -40,7 +40,7 @@ func init() {
 // entry, which is what keeps the "no money movement until Stripe" rule true.
 type DiscountCode struct {
 	Code           string     `firestore:"code" json:"code"`
-	PercentOff     int        `firestore:"percentOff" json:"percentOff"`         // 1-100, exclusive with AmountOffPence
+	PercentOff     float64   `firestore:"percentOff" json:"percentOff"`         // 1-100, exclusive with AmountOffPence
 	AmountOffPence int64      `firestore:"amountOffPence" json:"amountOffPence"` // exclusive with PercentOff
 	MaxRedemptions int        `firestore:"maxRedemptions" json:"maxRedemptions"` // 0 = unlimited
 	RedeemedCount  int        `firestore:"redeemedCount" json:"redeemedCount"`
@@ -65,7 +65,7 @@ var discountCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9_-]{1,31}$`)
 
 type createDiscountCodeRequest struct {
 	Code           string     `json:"code"`
-	PercentOff     int        `json:"percentOff,omitempty"`
+	PercentOff     float64   `json:"percentOff,omitempty"`
 	AmountOffPence int64      `json:"amountOffPence,omitempty"`
 	MaxRedemptions int        `json:"maxRedemptions,omitempty"`
 	ExpiresAt      *time.Time `json:"expiresAt,omitempty"`

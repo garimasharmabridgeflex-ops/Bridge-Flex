@@ -133,13 +133,21 @@ func startCheckout(ctx context.Context, db *firestore.Client, client *stripeClie
 	// the app refresh rather than opening a checkout page. This runs before
 	// price resolution because PAYG needs no Stripe Price at signup.
 	if plan.BillingInterval == "per_booking" {
+		now := time.Now().UTC()
 		if _, err := db.Collection("subscriptions").Doc(uid).Set(ctx, map[string]any{
-			"nurseryId":     uid,
-			"planId":        plan.ID,
-			"planName":      plan.Name,
-			"status":        "active",
-			"paymentMethod": "payg",
-			"updatedAt":     time.Now().UTC(),
+			"nurseryId":          uid,
+			"planId":             plan.ID,
+			"planName":           plan.Name,
+			"status":             "active",
+			"paymentMethod":      "payg",
+			// A per-booking plan has no renewal date, but the trial this
+			// account may have come from left one in the past. Stamping the
+			// period on activation keeps the row from reading as "out of
+			// period" and being reported as past_due.
+			"currentPeriodStart": now,
+			"currentPeriodEnd":   now,
+			"cancelAtPeriodEnd":  false,
+			"updatedAt":          now,
 		}, firestore.MergeAll); err != nil {
 			return nil, err
 		}

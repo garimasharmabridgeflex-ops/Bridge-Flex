@@ -66,8 +66,8 @@ func sendTestEmail(w http.ResponseWriter, r *http.Request) {
 
 	subject, htmlBody, textBody, renderErr := RenderTemplate(TemplateAdminMessage, map[string]string{
 		"name":    "there",
-		"subject": "K Flex mail test",
-		"body":    "This is a test message from the K Flex operations console.\n\nIf you are reading it, the mailer account is working.",
+		"subject": "KFlex mail test",
+		"body":    "This is a test message from the KFlex operations console.\n\nIf you are reading it, the mailer account is working.",
 	}, false)
 	if renderErr != nil {
 		httpjson.WriteError(w, http.StatusInternalServerError, "INTERNAL", renderErr.Error())

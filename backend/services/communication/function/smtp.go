@@ -52,7 +52,7 @@ func mailConfigFromEnv() (mailConfig, error) {
 		cfg.from = cfg.user
 	}
 	if cfg.name == "" {
-		cfg.name = "K Flex"
+		cfg.name = "KFlex"
 	}
 	if cfg.from == "" {
 		return cfg, errNoSMTPTransport
@@ -91,7 +91,7 @@ func mailConfigFromStore(ctx context.Context, db *firestore.Client) (mailConfig,
 		cfg.from = cfg.user
 	}
 	if cfg.name == "" {
-		cfg.name = "K Flex"
+		cfg.name = "KFlex"
 	}
 	if cfg.from == "" {
 		return cfg, errNoSMTPTransport

@@ -258,7 +258,7 @@ func ensureStripeCustomer(ctx context.Context, db *firestore.Client, nurseryID, 
 	// sending it fails the whole call with "Received unknown parameter:
 	// currency" and the invoice never mirrors. Currency is set on the invoice
 	// itself in pushInvoiceToStripe, which is what Stripe actually uses.
-	form.Set("description", "K Flex nursery account")
+	form.Set("description", "KFlex nursery account")
 	form.Set("metadata[nurseryId]", nurseryID)
 
 	var customer struct {
@@ -323,7 +323,7 @@ func pushInvoiceToStripe(ctx context.Context, db *firestore.Client, inv *Invoice
 	form.Set("currency", "gbp")
 	form.Set("collection_method", "send_invoice")
 	form.Set("days_until_due", "7")
-	form.Set("description", "K Flex invoice "+inv.InvoiceNumber)
+	form.Set("description", "KFlex invoice "+inv.InvoiceNumber)
 	form.Set("metadata[invoiceId]", inv.ID)
 	form.Set("metadata[nurseryId]", inv.NurseryID)
 	form.Set("metadata[invoiceNumber]", inv.InvoiceNumber)

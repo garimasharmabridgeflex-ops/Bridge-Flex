@@ -43,10 +43,15 @@ func isFinanceOrSuperAdmin(ctx context.Context) bool {
 	return auth.HasRole(ctx, auth.AdminRoleFinance, auth.AdminRoleSuperAdmin) || isAdmin(ctx)
 }
 
+// statHolidayMultiplier is 1 + 12.07%: the statutory rolled-up holiday pay
+// uplift (5.6 weeks' leave spread over the 46.4 weeks actually worked).
+const statHolidayMultiplier = 1.1207
+
 // CalculateHolidayPayBreakdown computes basic and holiday pay in pence from gross pay in pence.
 // When eligible is false, holiday pay is 0 and basic pay equals gross pay.
 // When eligible is true, holiday pay is statutory rolled-up accrual (12.07% on basic).
-// Gross = Basic * 1.1207 => Basic = round(Gross / 1.1207), HolidayPay = Gross - Basic.
+// Gross = Basic * statHolidayMultiplier => Basic = round(Gross / statHolidayMultiplier),
+// HolidayPay = Gross - Basic.
 // Golden tests:
 // 1700p gross => 1517p basic + 183p holiday pay.
 // 1600p gross => 1428p basic + 172p holiday pay.
@@ -54,7 +59,7 @@ func CalculateHolidayPayBreakdown(grossPence int64, eligible bool) (basicPence i
 	if !eligible || grossPence <= 0 {
 		return grossPence, 0
 	}
-	basicFloat := float64(grossPence) / 1.1207
+	basicFloat := float64(grossPence) / statHolidayMultiplier
 	basicPence = int64(basicFloat + 0.5)
 	holidayPayPence = grossPence - basicPence
 	return basicPence, holidayPayPence

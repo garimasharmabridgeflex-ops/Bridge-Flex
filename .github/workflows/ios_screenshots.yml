@@ -1,24 +1,56 @@
 name: Capture iOS Screenshots
 
-# Manual only. This produces App Store screenshots; it has no business running
-# on every push, and it needs no signing secrets — simulator builds are not
+# Produces App Store Connect screenshots by running the app on a simulator
+# whose NATIVE pixel size is one of Apple's accepted slots.
+#
+# Two things were wrong with the previous version, and both were fatal at
+# upload time rather than here:
+#
+#  1. It captured on a 6.5" device and then RESIZED the PNGs to the other
+#     slots (1284x2778 and back to 1242x2688). A resized screenshot is no
+#     longer a device resolution, and App Store Connect rejects it.
+#  2. It signed in to accounts on a project with no shifts or invoices, so
+#     most screens were empty states.
+#
+# So now: one job per accepted size, each booting a device that natively IS that
+# size, and the capture is only ever converted to remove the alpha channel.
+# Every image is dimension-checked, and the job FAILS if one is off, instead of
+# uploading a batch that silently gets rejected later.
+#
+# Data comes from the demo seed (backend/seed/demo/main.go), which must be run
+# against the project before dispatching:
+#   cd backend/seed && go run ./demo -project kvision-503115
+#   cd backend/seed && go run ./demo -project kvision-503115 -delete   # cleanup
+#
+# Manual only, and it needs no signing secrets: simulator builds are not
 # code-signed, so this workflow cannot touch certificates or provisioning.
 on:
   workflow_dispatch:
-    inputs:
-      device:
-        description: 'Simulator device type to match (e.g. "11 Pro Max", "XS Max", "14 Plus")'
-        required: false
-        default: '11 Pro Max'
   push:
     tags:
       - 'screenshots*'
 
 jobs:
   screenshots:
-    name: Capture on simulator
+    name: Capture ${{ matrix.label }} (${{ matrix.width }}x${{ matrix.height }})
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 6.9" — the slot App Store Connect requires. iPhone 16 Pro Max and
+          # iPhone 17 Pro Max are both 1320x2868, so whichever the runner's
+          # Xcode ships, this size is reachable.
+          - label: 6.9in
+            devices: 'iPhone 17 Pro Max|iPhone 16 Pro Max|iPhone 16 Plus'
+            width: 1320
+            height: 2868
+          # 6.5" — still an accepted slot, and the one the earlier batch used.
+          - label: 6.5in
+            devices: 'iPhone 11 Pro Max|iPhone XS Max'
+            width: 1242
+            height: 2688
 
     steps:
       - name: Checkout Code
@@ -36,157 +68,190 @@ jobs:
           cd frontend
           flutter pub get
 
-      - name: Boot a simulator
+      - name: Boot a simulator of exactly the right size
         id: sim
+        env:
+          CANDIDATES: ${{ matrix.devices }}
+          WANT_W: ${{ matrix.width }}
+          WANT_H: ${{ matrix.height }}
         run: |
           set -euo pipefail
-          WANT="${{ inputs.device }}"
-          if [ -z "$WANT" ]; then
-            # Prioritize iPhone 11 Pro Max and iPhone XS Max for native 1242x2688 6.5" display
-            for candidate in "11 Pro Max" "XS Max" "14 Plus" "13 Pro Max" "12 Pro Max"; do
-              MATCH=$(xcrun simctl list devicetypes | grep -i "iPhone" | grep -i -- "$candidate" | tail -1 || true)
-              if [ -n "$MATCH" ]; then
-                WANT="$candidate"
-                echo "Selected 6.5\" device candidate: $candidate"
-                break
-              fi
-            done
-          fi
 
-          if [ -z "$WANT" ]; then
-            WANT="11 Pro Max"
-          fi
+          # Newest installed iOS runtime, so we boot a device this Xcode knows.
+          RUNTIME=$(xcrun simctl list runtimes -j | python3 -c '
+          import json,sys
+          runtimes=[r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable") and "iOS" in r.get("name","")]
+          # "name" is like "iOS 18.5"; sort numerically, not lexically.
+          def key(r):
+              parts=r.get("name","").replace("iOS ","").split(".")
+              return tuple(int(p) for p in parts if p.isdigit())
+          runtimes.sort(key=key)
+          print(runtimes[-1]["identifier"] if runtimes else "")
+          ')
+          if [ -z "$RUNTIME" ]; then echo "::error::no iOS runtime installed"; exit 1; fi
+          echo "runtime: $RUNTIME"
 
-          echo "Available iPhone device types on this runner:"
-          xcrun simctl list devicetypes | grep iPhone || true
+          echo "Available iPhone device types:"
+          xcrun simctl list devicetypes | grep -i "iPhone" | sed 's/^/  /' || true
 
-          DEVICE_TYPE=$(xcrun simctl list devicetypes \
-            | grep iPhone \
-            | grep -i -- "$WANT" \
-            | tail -1 \
-            | sed -E 's/^.*\((.*)\)$/\1/')
+          UDID=""
+          SHOULD_BE="${WANT_W}x${WANT_H}"
+          IFS='|' read -ra NAMES <<< "$CANDIDATES"
+          for NAME in "${NAMES[@]}"; do
+            echo "--- trying '$NAME'"
+            TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
+          import json,sys
+          want=sys.argv[1].lower()
+          types=json.load(sys.stdin)["devicetypes"]
+          exact=[t for t in types if t["name"].lower()==want]
+          print((exact or [""])[0].get("identifier",""))
+          ' "$NAME")
+            [ -z "$TYPE" ] && { echo "    not installed"; continue; }
 
-          if [ -z "$DEVICE_TYPE" ]; then
-            echo "::warning::'$WANT' not found, searching fallback Plus/Pro Max..."
-            DEVICE_TYPE=$(xcrun simctl list devicetypes \
-              | grep iPhone \
-              | grep -iE '14 Plus|11 Pro Max|13 Pro Max|Plus|Pro Max' \
-              | tail -1 \
-              | sed -E 's/^.*\((.*)\)$/\1/')
-          fi
+            TRY_UDID=$(xcrun simctl create "shots-$NAME" "$TYPE" "$RUNTIME")
+            xcrun simctl boot "$TRY_UDID"
+            xcrun simctl bootstatus "$TRY_UDID" -b >/dev/null 2>&1 || true
 
-          if [ -z "$DEVICE_TYPE" ]; then
-            echo "::error::no suitable iPhone device type found"
+            # The only authoritative answer to "what size will the screenshots
+            # be" is a screenshot. Read it with sips: it ships with macOS,
+            # whereas Pillow would have to be installed before the install step.
+            xcrun simctl io "$TRY_UDID" screenshot /tmp/probe.png >/dev/null 2>&1 || true
+            GOT=$(sips -g pixelWidth -g pixelHeight /tmp/probe.png 2>/dev/null \
+              | awk '/pixelWidth/{w=$2} /pixelHeight/{h=$2} END{if (w && h) print w"x"h}')
+            GOT=${GOT:-?}
+            echo "    native size: $GOT (need $SHOULD_BE)"
+
+            if [ "$GOT" = "$SHOULD_BE" ]; then
+              UDID="$TRY_UDID"
+              echo "    using this device"
+              break
+            fi
+            xcrun simctl shutdown "$TRY_UDID" || true
+            xcrun simctl delete "$TRY_UDID" || true
+          done
+
+          if [ -z "$UDID" ]; then
+            echo "::error::no simulator among '$CANDIDATES' is natively $SHOULD_BE — install a runtime that has one."
             exit 1
           fi
-          echo "Using device type: $DEVICE_TYPE"
 
-          UDID=$(xcrun simctl create screenshot-device "$DEVICE_TYPE")
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b
+          # A clean, Apple-style status bar. Without this the clock shows the
+          # runner's real time and the battery can be at any level.
+          xcrun simctl status_bar "$UDID" override \
+            --time "9:41" \
+            --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 \
+            --batteryState charged --batteryLevel 100 || true
+          xcrun simctl ui "$UDID" appearance light || true
+
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
-          xcrun simctl list devices | grep "$UDID" || true
 
       - name: Capture screenshots
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
         run: |
           cd frontend
+          # Point at the seeded demo accounts: the production project has no
+          # real shifts or invoices, so the tour signs in as the demo nursery
+          # and demo practitioner.
           flutter drive \
             --driver=test_driver/screenshot_driver.dart \
             --target=integration_test/screenshots_test.dart \
-            -d ${{ steps.sim.outputs.udid }} \
+            -d "$UDID" \
             --dart-define=USE_LOCAL_BACKEND=false \
             --dart-define=PROJECT_ID=kvision-503115
 
-      - name: Strip Alpha Channels and Generate 6.5" App Store Screenshots
+      - name: Prepare and VERIFY screenshots
         if: always()
+        env:
+          WANT_W: ${{ matrix.width }}
+          WANT_H: ${{ matrix.height }}
         run: |
           cd frontend
-          if [ ! -d screenshots ]; then echo "::warning::no screenshots directory produced"; exit 0; fi
+          if [ ! -d screenshots ]; then echo "::error::no screenshots directory produced"; exit 1; fi
 
-          # Install pillow to guarantee 24-bit Truecolor RGB (Apple strictly forbids alpha channel in screenshots)
-          python3 -m pip install --break-system-packages pillow || pip3 install pillow
+          # Apple rejects PNGs with an alpha channel, so that is the one edit we
+          # make — no resizing, ever. Pixel dimensions must already be exact.
+          python3 -m pip install --break-system-packages --quiet pillow \
+            || pip3 install --quiet pillow
 
-          mkdir -p screenshots/iPhone-14-Plus-1284x2778
-          mkdir -p screenshots/iPhone-11-ProMax-1242x2688
-
-          python3 - << 'EOF'
-          import os, glob
+          python3 - <<'PY'
+          import glob, os, sys
           from PIL import Image
 
-          raw_files = [f for f in glob.glob("screenshots/*.png") if os.path.isfile(f)]
-          print(f"Processing {len(raw_files)} screenshots for App Store compliance...")
+          want = (int(os.environ["WANT_W"]), int(os.environ["WANT_H"]))
+          os.makedirs("screenshots/final", exist_ok=True)
 
-          for f in sorted(raw_files):
-              fname = os.path.basename(f)
+          files = sorted(f for f in glob.glob("screenshots/*.png") if os.path.isfile(f))
+          if not files:
+              sys.exit("no PNGs were captured — the tour produced nothing")
+
+          bad = []
+          for f in files:
+              name = os.path.basename(f)
               with Image.open(f) as img:
-                  # 1. Convert to RGB (STRICT REQUIREMENT: completely strips alpha channel)
-                  rgb_img = img.convert("RGB")
-                  
-                  # Overwrite original with RGB (no alpha)
-                  rgb_img.save(f, "PNG", optimize=True)
+                  size = img.size
+                  rgb = img.convert("RGB")          # drops alpha, nothing else
+                  rgb.save(os.path.join("screenshots/final", name), "PNG", optimize=True)
+              ok = "" if size == want else "  <-- WRONG SIZE"
+              if size != want:
+                  bad.append((name, size))
+              print(f"  {name}: {size[0]}x{size[1]}{ok}")
 
-                  # 2. Resample to 1284x2778 (iPhone 14 Plus / 13 Pro Max standard 6.5" display)
-                  img_14plus = rgb_img.resize((1284, 2778), Image.Resampling.LANCZOS)
-                  out_14plus = os.path.join("screenshots/iPhone-14-Plus-1284x2778", fname)
-                  img_14plus.save(out_14plus, "PNG", optimize=True)
+          print(f"\n{len(files)} screenshots at {want[0]}x{want[1]}")
+          if len(files) > 10:
+              print("note: App Store Connect accepts at most 10 per display size — "
+                    "pick the best 10 from this set")
 
-                  # 3. Resample to 1242x2688 (iPhone 11 Pro Max / XS Max standard 6.5" display)
-                  img_11promax = rgb_img.resize((1242, 2688), Image.Resampling.LANCZOS)
-                  out_11promax = os.path.join("screenshots/iPhone-11-ProMax-1242x2688", fname)
-                  img_11promax.save(out_11promax, "PNG", optimize=True)
+          if bad:
+              print("\n::error::captured on a device whose native size is not "
+                    f"{want[0]}x{want[1]} — refusing to publish a batch that "
+                    "App Store Connect would reject:")
+              for n, s in bad[:5]:
+                  print(f"  {n}: {s[0]}x{s[1]}")
+              sys.exit(1)
+          PY
 
-                  print(f"  {fname}: native {rgb_img.size} -> 1284x2778 & 1242x2688 (RGB 24-bit, NO alpha)")
-
-          EOF
-
-      - name: Report captured and resized sizes
+      - name: Report capture plan
         if: always()
         run: |
           cd frontend
-          if [ ! -d screenshots ]; then echo "::warning::no screenshots directory produced"; exit 0; fi
+          echo "### ${{ matrix.label }} — ${{ matrix.width }}x${{ matrix.height }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d screenshots/final ]; then
+            count=$(ls screenshots/final/*.png 2>/dev/null | wc -l | tr -d ' ')
+            echo "Captured **$count** screenshots at native resolution (alpha stripped, never rescaled)." >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            for f in screenshots/final/*.png; do
+              [ -f "$f" ] || continue
+              W=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
+              H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
+              echo "- \`$(basename "$f")\` — ${W}x${H}" >> "$GITHUB_STEP_SUMMARY"
+            done
+          else
+            echo "No screenshots produced." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-          echo "=== iPhone 14 Plus 6.5\" Display (1284x2778 px) ==="
-          for f in screenshots/iPhone-14-Plus-1284x2778/*.png; do
-            [ -f "$f" ] || continue
-            W=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
-            H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
-            echo "  $(basename "$f"): ${W}x${H} px"
-          done
-
-          echo "=== iPhone 11 Pro Max 6.5\" Display (1242x2688 px) ==="
-          for f in screenshots/iPhone-11-ProMax-1242x2688/*.png; do
-            [ -f "$f" ] || continue
-            W=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')
-            H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
-            echo "  $(basename "$f"): ${W}x${H} px"
-          done
-
-      - name: Upload iPhone 14 Plus Screenshots (1284x2778)
+      - name: Upload App Store screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-store-screenshots-iPhone14Plus-1284x2778
-          path: frontend/screenshots/iPhone-14-Plus-1284x2778/*.png
+          name: app-store-screenshots-${{ matrix.label }}-${{ matrix.width }}x${{ matrix.height }}
+          path: frontend/screenshots/final/*.png
           if-no-files-found: warn
 
-      - name: Upload iPhone 11 Pro Max Screenshots (1242x2688)
+      - name: Upload raw captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-store-screenshots-iPhone11ProMax-1242x2688
-          path: frontend/screenshots/iPhone-11-ProMax-1242x2688/*.png
-          if-no-files-found: warn
-
-      - name: Upload all screenshot sizes
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-store-screenshots-all-sizes
-          path: frontend/screenshots/
+          name: raw-captures-${{ matrix.label }}
+          path: frontend/screenshots/*.png
           if-no-files-found: warn
 
       - name: Shut down simulator
         if: always()
         run: |
-          xcrun simctl shutdown ${{ steps.sim.outputs.udid }} || true
-          xcrun simctl delete ${{ steps.sim.outputs.udid }} || true
+          UDID="${{ steps.sim.outputs.udid }}"
+          [ -n "$UDID" ] || exit 0
+          xcrun simctl status_bar "$UDID" clear || true
+          xcrun simctl shutdown "$UDID" || true
+          xcrun simctl delete "$UDID" || true

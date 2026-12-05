@@ -10,16 +10,22 @@
 //     -d <simulator-udid> \
 //     --dart-define=USE_LOCAL_BACKEND=false --dart-define=PROJECT_ID=kvision-503115
 //
-// The screen SIZE is fixed entirely by which simulator the workflow boots
-// (default: iPhone 16 Pro Max → 1320x2868). binding.takeScreenshot captures
-// the simulator's native framebuffer, so every screen here comes out at that
-// same size — do not change the device in the workflow if the size must match
-// the previous batch.
+// ── Why the pictures are not empty ─────────────────────────────────────────
+// The production project holds no real shifts, invoices or chats, so this tour
+// signs in to the DEMO accounts instead (backend/seed/demo/main.go). That tool
+// seeds a nursery with a billing history, six open shifts and a booked shift, a
+// chat thread, notifications and a rated practitioner; run it before capturing:
 //
-// Signs in with the seeded demo accounts (backend/seed/demo) so screens have
-// real content rather than empty states. It runs the staff flow first, taps
-// Logout, then signs in as the nursery and runs the nursery flow — the nursery
-// tabs also exercise the floating nav bar's center "Post shift" FAB layout.
+//   cd backend/seed && go run ./demo -project kvision-503115
+//   cd backend/seed && go run ./demo -project kvision-503115 -delete   # clean up
+//
+// ── Why the SIZE is fixed by the device ────────────────────────────────────
+// binding.takeScreenshot captures the simulator's native framebuffer, so the
+// output is exactly the device's pixel size. Rescaling those afterwards is what
+// made earlier batches fail App Store Connect — a resized PNG is no longer a
+// device resolution. The workflow therefore boots a simulator whose native size
+// IS an accepted slot (iPhone 16 Pro Max → 1320x2868, iPhone 11 Pro Max →
+// 1242x2688) and uploads the frames untouched apart from dropping alpha.
 //
 // Every step is individually guarded: a selector that fails to match logs a
 // warning and moves on rather than aborting the run, so one changed label or a
@@ -44,7 +50,17 @@ const _browseIcon = Icons.search_outlined;
 const _myShiftsIcon = Icons.event_note_outlined;
 const _messagesIcon = Icons.chat_bubble_outline_rounded;
 const _trainingIcon = Icons.school_outlined;
+const _invoicesIcon = Icons.receipt_long_outlined;
 const _profileIcon = Icons.person_outline_rounded;
+
+// Profile menu rows (profile_screen.dart). Tapped by their visible label so a
+// reordering of the list does not silently capture the wrong screen.
+const _membershipRow = 'Membership & Subscriptions';
+const _branchesRow = 'Manage Branches / Locations';
+const _invoicesRow = 'Invoices & Billing';
+const _earningsRow = 'Earnings & Payslips';
+const _dbsRow = 'DBS Certificate & Compliance';
+const _settingsRow = 'Settings, Legal & Support';
 
 late IntegrationTestWidgetsFlutterBinding _binding;
 var _shot = 0;
@@ -57,7 +73,7 @@ void main() {
 
     // Firebase init, Remote Config fetch and the auth state check all happen
     // on first frame; pumpAndSettle alone races them.
-    await _settle(tester, seconds: 12);
+    await _settle(tester, seconds: 14);
 
     // ── Shared: the sign-in screen ─────────────────────────────────────────
     await _capture('sign-in');
@@ -70,7 +86,7 @@ void main() {
     // Logout is a plain button on the Profile screen that calls signOut()
     // directly (no dialog); auth state then flips go_router back to sign-in.
     if (await _logout(tester)) {
-      await _settle(tester, seconds: 10);
+      await _settle(tester, seconds: 12);
       await _signIn(tester, _nurseryEmail);
       await _nurseryFlow(tester);
     }
@@ -80,12 +96,30 @@ void main() {
 }
 
 Future<void> _staffFlow(WidgetTester tester) async {
-  // Browse (staff landing tab)
+  // Browse — the practitioner's landing tab.
   await _tapIcon(tester, _browseIcon);
-  await _settle(tester, seconds: 6);
+  await _settle(tester, seconds: 8);
   await _capture('staff-browse');
 
-  // Shift detail
+  // Browse filters. The trigger is an app-bar icon; try the usual suspects so
+  // a restyled icon does not cost us the shot.
+  for (final icon in [Icons.tune, Icons.tune_rounded, Icons.filter_list]) {
+    if (await _tapIcon(tester, icon)) {
+      await _settle(tester, seconds: 4);
+      await _capture('staff-browse-filters');
+      // A modal sheet is dismissed by tapping outside it; a pushed page needs
+      // a pop. Try the sheet's own apply/close affordances first.
+      if (await _tapText(tester, 'Apply')) {
+        await _settle(tester, seconds: 4);
+      } else if (!await _goBack(tester)) {
+        await tester.tapAt(const Offset(20, 80));
+      }
+      await _settle(tester, seconds: 3);
+      break;
+    }
+  }
+
+  // A shift's detail page.
   if (await _tapFirstText(
     tester,
     ['Morning cover', 'Full day', 'Afternoon cover', 'cover', 'shift'],
@@ -96,72 +130,66 @@ Future<void> _staffFlow(WidgetTester tester) async {
     await _settle(tester, seconds: 4);
   }
 
-  // My shifts
+  // My shifts.
   if (await _tapIcon(tester, _myShiftsIcon)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('staff-my-shifts');
   }
 
-  // Notifications (bell lives in the Browse/My-shifts app bar)
-  if (await _tapIcon(tester, Icons.notifications_outlined)) {
-    await _settle(tester, seconds: 6);
-    await _capture('staff-notifications');
-    await _goBack(tester);
-    await _settle(tester, seconds: 4);
-  }
-
-  // Messages + a chat
+  // Messages + a chat.
   if (await _tapIcon(tester, _messagesIcon)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('staff-messages');
     if (await _tapFirstOfType<ListTile>(tester)) {
-      await _settle(tester, seconds: 6);
+      await _settle(tester, seconds: 7);
       await _capture('staff-chat');
       await _goBack(tester);
       await _settle(tester, seconds: 4);
     }
   }
 
-  // Training + a module
+  // Training + a module.
   if (await _tapIcon(tester, _trainingIcon)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('staff-training');
     if (await _tapFirstOfType<InkWell>(tester)) {
-      await _settle(tester, seconds: 6);
+      await _settle(tester, seconds: 7);
       await _capture('staff-training-module');
       await _goBack(tester);
       await _settle(tester, seconds: 4);
     }
   }
 
-  // Profile → settings → edit profile
+  // Notifications (bell lives in the Browse/My-shifts app bar).
+  if (await _tapIcon(tester, Icons.notifications_outlined)) {
+    await _settle(tester, seconds: 7);
+    await _capture('staff-notifications');
+    await _goBack(tester);
+    await _settle(tester, seconds: 4);
+  }
+
+  // Profile, then each row of its menu.
   if (await _tapIcon(tester, _profileIcon)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('staff-profile');
 
-    if (await _tapIcon(tester, Icons.settings_outlined)) {
-      await _settle(tester, seconds: 6);
-      await _capture('staff-settings');
-      await _goBack(tester);
-      await _settle(tester, seconds: 4);
-    }
-
-    // Edit profile is a form full of EditableTexts — see _captureForm for why
-    // it needs the error guard. Pop afterwards so we're back on Profile to log
-    // out for the nursery pass.
     await _captureForm(tester, 'staff-edit-profile', Icons.edit_outlined);
     await _goBackGuarded(tester);
     await _settle(tester, seconds: 4);
+
+    await _openProfileRow(tester, 'staff-earnings', _earningsRow);
+    await _openProfileRow(tester, 'staff-dbs', _dbsRow);
+    await _openProfileRow(tester, 'staff-settings', _settingsRow);
   }
 }
 
 Future<void> _nurseryFlow(WidgetTester tester) async {
-  // Shifts (a nursery's landing tab — no Browse tab for nurseries)
+  // Shifts — a nursery's landing tab (no Browse tab for nurseries).
   await _tapIcon(tester, _myShiftsIcon);
-  await _settle(tester, seconds: 6);
+  await _settle(tester, seconds: 8);
   await _capture('nursery-shifts');
 
-  // A posted shift's detail
+  // A posted shift's detail, with its applicants.
   if (await _tapFirstText(
     tester,
     ['Morning cover', 'Full day', 'Afternoon cover', 'cover', 'shift'],
@@ -172,9 +200,34 @@ Future<void> _nurseryFlow(WidgetTester tester) async {
     await _settle(tester, seconds: 4);
   }
 
-  // Notifications
+  // Invoices tab + one invoice's detail. This is the screen the demo invoices
+  // exist for: without them the tab is an empty state.
+  if (await _tapIcon(tester, _invoicesIcon)) {
+    await _settle(tester, seconds: 8);
+    await _capture('nursery-invoices');
+    if (await _tapFirstOfType<ListTile>(tester)) {
+      await _settle(tester, seconds: 7);
+      await _capture('nursery-invoice-detail');
+      await _goBack(tester);
+      await _settle(tester, seconds: 4);
+    }
+  }
+
+  // Messages + a chat.
+  if (await _tapIcon(tester, _messagesIcon)) {
+    await _settle(tester, seconds: 7);
+    await _capture('nursery-messages');
+    if (await _tapFirstOfType<ListTile>(tester)) {
+      await _settle(tester, seconds: 7);
+      await _capture('nursery-chat');
+      await _goBack(tester);
+      await _settle(tester, seconds: 4);
+    }
+  }
+
+  // Notifications.
   if (await _tapIcon(tester, Icons.notifications_outlined)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('nursery-notifications');
     await _goBack(tester);
     await _settle(tester, seconds: 4);
@@ -186,30 +239,16 @@ Future<void> _nurseryFlow(WidgetTester tester) async {
   await _goBackGuarded(tester);
   await _settle(tester, seconds: 4);
 
-  // Messages + a chat
-  if (await _tapIcon(tester, _messagesIcon)) {
-    await _settle(tester, seconds: 6);
-    await _capture('nursery-messages');
-    if (await _tapFirstOfType<ListTile>(tester)) {
-      await _settle(tester, seconds: 6);
-      await _capture('nursery-chat');
-      await _goBack(tester);
-      await _settle(tester, seconds: 4);
-    }
-  }
-
-  // Profile — this screen (and every nursery tab) shows the floating nav bar
-  // with the centered Post-shift FAB, i.e. the layout being verified.
+  // Profile + the nursery-only rows. These screens also show the floating nav
+  // bar with the centred Post-shift FAB, i.e. the layout being verified.
   if (await _tapIcon(tester, _profileIcon)) {
-    await _settle(tester, seconds: 6);
+    await _settle(tester, seconds: 7);
     await _capture('nursery-profile');
 
-    if (await _tapIcon(tester, Icons.settings_outlined)) {
-      await _settle(tester, seconds: 6);
-      await _capture('nursery-settings');
-      await _goBack(tester);
-      await _settle(tester, seconds: 4);
-    }
+    await _openProfileRow(tester, 'nursery-subscription', _membershipRow);
+    await _openProfileRow(tester, 'nursery-billing', _invoicesRow);
+    await _openProfileRow(tester, 'nursery-branches', _branchesRow);
+    await _openProfileRow(tester, 'nursery-settings', _settingsRow);
   }
 }
 
@@ -220,6 +259,30 @@ Future<void> _capture(String name) async {
   final label = '${_shot.toString().padLeft(2, '0')}-$name';
   await _binding.takeScreenshot(label);
   debugPrint('SCREENSHOT captured: $label');
+}
+
+/// Opens a row on the Profile menu, captures it, and pops back to Profile.
+///
+/// Profiles are long enough that the row can sit below the fold, so it is
+/// scrolled into view first; `ensureVisible` before `tap` is what stops these
+/// from silently missing and capturing the profile page twice.
+Future<void> _openProfileRow(
+  WidgetTester tester,
+  String name,
+  String label,
+) async {
+  final finder = find.text(label);
+  if (!tester.any(finder)) {
+    debugPrint('WARNING: profile row "$label" not found — skipping');
+    return;
+  }
+  await tester.ensureVisible(finder.first);
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.tap(finder.first, warnIfMissed: false);
+  await _settle(tester, seconds: 7);
+  await _capture(name);
+  await _goBack(tester);
+  await _settle(tester, seconds: 4);
 }
 
 /// Opens a form screen via [openIcon] and captures it. Form screens are full of
@@ -242,7 +305,7 @@ Future<void> _captureForm(
   try {
     if (await _tapIcon(tester, openIcon)) {
       FocusManager.instance.primaryFocus?.unfocus();
-      await _settle(tester, seconds: 6);
+      await _settle(tester, seconds: 7);
       await _capture(name);
     }
   } finally {
@@ -263,7 +326,7 @@ Future<void> _signIn(WidgetTester tester, String email) async {
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pump(const Duration(milliseconds: 300));
     await _tapText(tester, 'Sign in');
-    await _settle(tester, seconds: 15);
+    await _settle(tester, seconds: 18);
   } else {
     debugPrint('WARNING: sign-in fields not found for $email — already signed in?');
   }
@@ -272,7 +335,7 @@ Future<void> _signIn(WidgetTester tester, String email) async {
 /// Goes to the Profile tab and taps the Logout button (scrolled into view).
 Future<bool> _logout(WidgetTester tester) async {
   await _tapIcon(tester, _profileIcon);
-  await _settle(tester, seconds: 5);
+  await _settle(tester, seconds: 6);
   final logout = find.text('Logout');
   if (!tester.any(logout)) {
     debugPrint('WARNING: Logout button not found — cannot switch accounts');

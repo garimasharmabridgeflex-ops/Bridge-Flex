@@ -27,6 +27,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -138,6 +139,9 @@ func main() {
 	}
 	if err := seedCommunication(ctx, db); err != nil {
 		log.Fatalf("seed communication: %v", err)
+	}
+	if err := seedInvoices(ctx, db); err != nil {
+		log.Fatalf("seed invoices: %v", err)
 	}
 	if err := seedRating(ctx, db); err != nil {
 		log.Fatalf("seed rating: %v", err)
@@ -755,6 +759,114 @@ func seedRating(ctx context.Context, db *firestore.Client) error {
 	return nil
 }
 
+// seedInvoices gives the demo nursery a billing history so the Invoices tab,
+// an invoice's detail page and the billing summary are populated on a first
+// run — the live project has no real invoices, so without this every billing
+// screen is an empty state. The stored totals are derived from the same line
+// items the app renders, so the two can't disagree.
+func seedInvoices(ctx context.Context, db *firestore.Client) error {
+	now := time.Now()
+	const (
+		nurseryID   = "demo-nursery-sunnydale"
+		nurseryName = "Sunnydale Day Nursery"
+	)
+
+	type line struct {
+		description string
+		quantity    float64
+		unitPence   int64
+		shiftID     string
+	}
+	type invoice struct {
+		id, number string
+		issuedAt   time.Time
+		dueAt      time.Time
+		status     string
+		paidAt     *time.Time
+		lines      []line
+	}
+
+	paidAt := now.AddDate(0, 0, -18)
+	invoices := []invoice{
+		{
+			id: "demo-invoice-paid", number: "INV-2026-0101",
+			issuedAt: now.AddDate(0, 0, -21), dueAt: now.AddDate(0, 0, -14),
+			status: "paid", paidAt: &paidAt,
+			lines: []line{
+				{"Early shift — Baby room (Amelia R.)", 8, 1550, "demo-shift-booked"},
+				{"Morning cover — Baby room (Amelia R.)", 6, 1450, "demo-shift-open-baby"},
+			},
+		},
+		{
+			id: "demo-invoice-issued", number: "INV-2026-0114",
+			issuedAt: now.AddDate(0, 0, -4), dueAt: now.AddDate(0, 0, 3),
+			status: "issued",
+			lines: []line{
+				{"Full day — Toddler room (Amelia R.)", 9, 1500, "demo-shift-open-toddler"},
+				{"Lunch cover — Toddler room (Amelia R.)", 3, 1300, "demo-shift-open-lunch"},
+			},
+		},
+		{
+			id: "demo-invoice-overdue", number: "INV-2026-0108",
+			issuedAt: now.AddDate(0, 0, -12), dueAt: now.AddDate(0, 0, -5),
+			status: "overdue",
+			lines: []line{
+				{"1:1 SEN support — Pre-school (Amelia R.)", 7, 1750, "demo-shift-open-sen"},
+			},
+		},
+	}
+
+	for _, inv := range invoices {
+		var subtotal int64
+		items := make([]map[string]any, 0, len(inv.lines))
+		for _, l := range inv.lines {
+			total := int64(math.Round(l.quantity * float64(l.unitPence)))
+			subtotal += total
+			items = append(items, map[string]any{
+				"type":        "staffing",
+				"description": l.description,
+				"quantity":    l.quantity,
+				"unitPence":   l.unitPence,
+				"totalPence":  total,
+				"shiftId":     l.shiftID,
+			})
+		}
+		vat := int64(math.Round(float64(subtotal) * 0.2))
+
+		doc := map[string]any{
+			"invoiceNumber":    inv.number,
+			"nurseryId":        nurseryID,
+			"nurseryName":      nurseryName,
+			"billingAddress":   "12 Daleside Road, Manchester M14 5TP",
+			"billingEmail":     "afrilexkenya+demo.nursery@gmail.com",
+			"companyNumber":    "09876543",
+			"issueDate":        inv.issuedAt,
+			"dueDate":          inv.dueAt,
+			"status":           inv.status,
+			"type":             "weekly_staffing",
+			"lineItems":        items,
+			"subtotalPence":    subtotal,
+			"vatRate":          0.2,
+			"vatPence":         vat,
+			"totalPence":       subtotal + vat,
+			"paymentMethod":    "card",
+			"paymentReference": "",
+			"notes":            "Thank you for booking with KFlex.",
+			"stripeHostedUrl":  "",
+		}
+		if inv.paidAt != nil {
+			doc["paidAt"] = *inv.paidAt
+			doc["paymentReference"] = "pi_demo_" + inv.id
+		}
+		if _, err := db.Collection("invoices").Doc(inv.id).Set(ctx, doc); err != nil {
+			return fmt.Errorf("write invoices/%s: %w", inv.id, err)
+		}
+		fmt.Printf("  invoice %-20s %-14s £%.2f  %s\n",
+			inv.id, inv.number, float64(subtotal+vat)/100, inv.status)
+	}
+	return nil
+}
+
 func deleteAll(ctx context.Context, authClient *firebaseauth.Client, db *firestore.Client, users []demoUser) error {
 	// Chat messages are a subcollection, so they need removing before the
 	// parent session document.
@@ -784,6 +896,9 @@ func deleteAll(ctx context.Context, authClient *firebaseauth.Client, db *firesto
 		{"notifications", "demo-notif-booked"},
 		{"notifications", "demo-notif-match"},
 		{"notifications", "demo-notif-rating"},
+		{"invoices", "demo-invoice-paid"},
+		{"invoices", "demo-invoice-issued"},
+		{"invoices", "demo-invoice-overdue"},
 		{"ratings", "demo-rating-1"},
 	}
 	for _, d := range docs {
